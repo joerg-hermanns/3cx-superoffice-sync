@@ -28,13 +28,36 @@ MAX_LOG_LINES = 5000
 _PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
 
 
-def normalize_phone(value: str) -> str:
-    value = value.replace("(0)", "").strip()
-    if not value:
+_PHONE_SPLIT = re.compile(r"[;,|\n]|\b(?:oder|or|bzw)\b", re.I)  # mehrere Nummern in einem Feld
+_TRUNK_ZERO = re.compile(r"\(\s*0\s*\)")  # „+49 (0)211“ – die (0) entfällt bei internationaler Schreibweise
+_NOT_PHONE = re.compile(r"[^\d+\s\-/().]")  # alles außer Ziffern, + und üblichen Trennzeichen
+
+
+def clean_phone(value: str, compact: bool = True) -> str:
+    """Bereinigt eine Rufnummer – wird immer angewendet:
+    - ungültige Zeichen (Buchstaben, „Tel.:“, „Durchwahl“ …) werden entfernt,
+    - internationale Vorwahl „00“ wird zu „+“ (0049 211 … -> +49 211 …), „(0)“ entfällt,
+    - stehen mehrere Nummern im Feld (getrennt durch ; , | „oder“), wird die erste verwendet.
+    compact=True (Option „Rufnummern kompakt schreiben“): nur Ziffern und führendes +, z. B. +4921112345."""
+    text = _PHONE_SPLIT.split(value or "", maxsplit=1)[0]
+    text = _NOT_PHONE.sub(" ", _TRUNK_ZERO.sub(" ", text)).strip()
+    plus = text.startswith("+")
+    body = (text[1:] if plus else text).replace("+", " ")
+    digits = re.sub(r"\D", "", body)
+    if not plus and digits.startswith("00"):
+        plus, digits = True, digits[2:]
+        body = re.sub(r"^\D*0\D*0", "", body)
+    if not digits:
         return ""
-    plus = value.startswith("+")
-    digits = re.sub(r"\D", "", value)
-    return ("+" if plus else "") + digits if digits else ""
+    if compact:
+        return ("+" if plus else "") + digits
+    body = re.sub(r"\(\s*\)", " ", body)
+    body = re.sub(r"\s+", " ", body).strip(" -/.")
+    return ("+" if plus else "") + body
+
+
+def normalize_phone(value: str) -> str:
+    return clean_phone(value, compact=True)
 
 
 EMAIL_FIELDS = {"Email"}
@@ -70,8 +93,8 @@ def build_contact(row: dict[str, Any], mapping: list[dict[str, str]], normalize:
         if not field:
             continue
         value = render(m.get("template", ""), row)
-        if normalize and field in PHONE_FIELDS:
-            value = normalize_phone(value)
+        if field in PHONE_FIELDS:
+            value = clean_phone(value, compact=normalize)
         elif normalize_emails and field in EMAIL_FIELDS:
             value = normalize_email(value)
         data[field] = value
@@ -343,6 +366,10 @@ async def run_sync(cfg: dict[str, Any], log: RunLogger, dry_run: bool = False,
             continue
         if sync_cfg.get("skip_without_number", True) and not any(data.get(f) for f in PHONE_FIELDS):
             s["skipped"] += 1
+            raw = [f"{m['field']}=„{v}“" for m in mapping if m.get("field") in PHONE_FIELDS
+                   and (v := render(m.get("template", ""), row))]
+            _detail(log, s["skipped"], f"Übersprungen (keine gültige Rufnummer): {display_name(data)}"
+                    + (f" – Quelle: {', '.join(raw)}" if raw else ""))
             continue
         if key in contacts:
             log.warn(f"{key}: doppelt in der Quelle – letzter Eintrag gewinnt")

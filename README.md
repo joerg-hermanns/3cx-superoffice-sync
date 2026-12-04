@@ -7,7 +7,12 @@ Synchronisiert eine SuperOffice-Selektion (oder eine Archiv-Abfrage) regelmäßi
 - Einweg-Sync SuperOffice → 3CX: anlegen, ändern, löschen
 - Nur Kontakte, die die App selbst angelegt hat, werden geändert/gelöscht; manuell gepflegte 3CX-Kontakte bleiben unberührt
 - Löschschutz: Würde ein Lauf mehr als X % der Kontakte löschen (z. B. weil die Selektion versehentlich leer ist), wird nicht gelöscht
-- Bereinigung (abschaltbar): Rufnummern (`+49 (0)211 12-34` → `+492111234`) und E-Mail-Adressen
+- Rufnummern werden immer bereinigt: ungültige Zeichen (Buchstaben, `Tel.:`, `privat` …) entfallen,
+  `0049 211 …` → `+49 211 …`, `(0)` nach der Landesvorwahl entfällt, bei mehreren Nummern in einem Feld
+  (getrennt durch `;` `,` `|` oder „oder“) zählt die erste. Optional zusätzlich kompakt nur Ziffern
+  (`+49 (0)211 12-34` → `+492111234`). Kontakte ohne gültige Nummer werden – falls eingestellt – übersprungen
+  und mit Grund im Lauf-Protokoll aufgeführt.
+- Bereinigung (abschaltbar): E-Mail-Adressen
   (`Max Muster <max@firma.de>` → `max@firma.de`, `mailto:` entfernt, bei mehreren Adressen die erste;
   ohne erkennbare Adresse bleibt das Feld leer)
 - Testlauf-Funktion (zeigt, was passieren würde, ohne etwas zu ändern)
@@ -269,6 +274,8 @@ Verwendete 3CX-Felder: `FirstName`, `LastName`, `CompanyName`, `Title`, `Departm
   - Zugriffe auf `/healthz`, `/api/status` und `/static/` werden nicht protokolliert; Query-Strings (z. B. OAuth-Codes)
     ebenfalls nicht.
 - Update: `git pull && docker compose build && docker compose up -d`
+- Version: steht unten auf jeder Seite und beim Start in der ersten Protokollzeile; die Änderungen je Version
+  stehen in [`CHANGELOG.md`](CHANGELOG.md).
 
 **Hinweis:** Wird die Schlüsselspalte geändert oder der Ordner `data` gelöscht, kennt die App ihre bereits
 angelegten 3CX-Kontakte nicht mehr. Diese müssen dann einmalig in 3CX entfernt werden, sonst entstehen Duplikate.

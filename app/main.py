@@ -29,6 +29,7 @@ from .proxy import TrustedProxyMiddleware
 from .config import SECRET_FIELDS, load_config, preset, save_config
 from .crypto import verify_password
 from .scheduler import scheduler
+from . import __version__
 from .settings import settings
 from .superoffice import (CLAIM_CTX, CLAIM_SYSTEM_TOKEN, PAGE_SIZE_DEFAULT, WEBHOOK_EVENTS,
                           WEBHOOK_STATES, SuperOfficeClient, SuperOfficeError, authorize_url,
@@ -41,6 +42,7 @@ from .threecx import ThreeCXClient, ThreeCXError
 
 logsetup.setup()
 log = logging.getLogger("app")
+log.info("3CX-SuperOffice-Sync %s startet", __version__)
 
 settings.validate()
 _log_cfg = load_config().get("logging", {})
@@ -57,7 +59,8 @@ async def lifespan(_: FastAPI):
     task.cancel()
 
 
-app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="3CX-SuperOffice-Sync", version=__version__, lifespan=lifespan,
+              docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(
     SessionMiddleware,
     secret_key=settings.secret_key,
@@ -153,11 +156,12 @@ TRIGGER_LABELS = {"schedule": "Zeitplan", "manual": "manuell", "dryrun": "Testla
                   "purge": "Bereinigung", "full": "Vollabgleich", "webhook": "Webhook"}
 
 templates.env.filters["dt"] = fmt_dt
-# Versionskennung für CSS/JS-URLs: ändert sich mit jeder Änderung an app/static, damit Browser nach einem
-# Update nicht die alte Datei aus dem Cache verwenden
-ASSET_V = format(int(max(p.stat().st_mtime for p in (BASE / "static").iterdir())), "x")
+# Versionskennung für CSS/JS-URLs: App-Version plus Änderungszeit von app/static, damit Browser nach einem
+# Update (oder einer lokalen Änderung) nicht die alte Datei aus dem Cache verwenden
+ASSET_V = f"{__version__}-" + format(int(max(p.stat().st_mtime for p in (BASE / "static").iterdir())), "x")
 templates.env.globals.update(
-    duration=duration, STATUS_LABELS=STATUS_LABELS, TRIGGER_LABELS=TRIGGER_LABELS, asset_v=ASSET_V
+    duration=duration, STATUS_LABELS=STATUS_LABELS, TRIGGER_LABELS=TRIGGER_LABELS, asset_v=ASSET_V,
+    version=__version__,
 )
 
 

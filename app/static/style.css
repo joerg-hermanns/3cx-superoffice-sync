@@ -53,7 +53,8 @@ code, .mono { font-family: ui-monospace, Consolas, monospace; }
 nav { display: flex; gap: 16px; align-items: center; }
 nav a { text-decoration: none; color: var(--muted); padding: 4px 2px; }
 nav a.active { color: var(--text); border-bottom: 2px solid var(--primary); }
-main { max-width: 1280px; margin: 0 auto; padding: 24px 16px 64px; }
+main { max-width: 1280px; margin: 0 auto; padding: 24px 16px 40px; }
+.footer { max-width: 1280px; margin: 0 auto; padding: 0 16px 24px; font-size: 12px; text-align: center; }
 h1 { font-size: 20px; margin: 0 0 16px; display: flex; gap: 12px; align-items: center; }
 h2 { font-size: 16px; margin: 0 0 16px; }
 h3 { font-size: 14px; margin: 20px 0 8px; }

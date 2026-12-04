@@ -240,12 +240,16 @@
     <h2>Bereinigung</h2>
     <div class="grid">
       <label class="check"><input type="checkbox" name="sync_normalize_numbers" {% if cfg.sync.normalize_numbers %}checked{% endif %}>
-        Rufnummern bereinigen („+49 (0)211 12-34“ → „+492111234“)</label>
+        Rufnummern kompakt schreiben – nur Ziffern („+49 (0)211 12-34“ → „+492111234“)</label>
       <label class="check"><input type="checkbox" name="sync_normalize_emails" {% if cfg.sync.normalize_emails %}checked{% endif %}>
         E-Mail-Adressen bereinigen („Max Muster &lt;max@firma.de&gt;“ → „max@firma.de“)</label>
       <label class="check"><input type="checkbox" name="sync_skip_without_number" {% if cfg.sync.skip_without_number %}checked{% endif %}>
         Kontakte ohne Rufnummer überspringen</label>
     </div>
+    <p class="muted small">Unabhängig davon werden Rufnummern immer bereinigt: ungültige Zeichen (Buchstaben, „Tel.:“, „privat“ …)
+      werden entfernt, <code>0049 …</code> wird zu <code>+49 …</code>, „(0)“ nach der Landesvorwahl entfällt, und stehen mehrere
+      Nummern in einem Feld (getrennt durch ; , | oder „oder“), wird die erste verwendet. Übersprungene Kontakte stehen mit
+      Grund im Lauf-Protokoll.</p>
   </section>
 
   <section class="card" data-tab="zuordnung" id="feldzuordnung">

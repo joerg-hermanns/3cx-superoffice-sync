@@ -1,0 +1,48 @@
+# Changelog
+
+Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
+Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
+
+## 1.4.0 – 2026-12-04
+**Rufnummern-Bereinigung und Versionierung**
+- Rufnummern werden **immer** bereinigt statt den Datensatz zu überspringen: ungültige Zeichen (Buchstaben,
+  `Tel.:`, `(privat)` …) werden entfernt, `0049 …` wird zu `+49 …`, `(0)` nach der Landesvorwahl entfällt,
+  bei mehreren Nummern in einem Feld (`;` `,` `|` „oder“) zählt die erste.
+- *Rufnummern kompakt schreiben* steuert jetzt nur noch, ob zusätzlich alle Trennzeichen entfernt werden
+  (`+49 (0)211 12-34` → `+492111234`).
+- Kontakte, die mangels gültiger Nummer übersprungen werden, stehen mit Namen und Quellwerten im Lauf-Protokoll.
+- Versionsnummer unten auf jeder Seite und in der ersten Protokollzeile beim Start; dieses Changelog.
+- CSS/JS-URLs tragen die Version (`?v=…`), damit Browser nach einem Update die neuen Dateien laden.
+
+## 1.3.1 – 2026-12-04
+- Statistik beim Ziel Importdatei: echte Zahlen für neu / geändert / entfernt / unverändert statt „alle neu“
+  (Vergleich mit dem Inhalt der zuletzt erzeugten Datei; der erste Lauf legt den Ausgangsstand an).
+- Änderungsabruf vergleicht die geladenen Datensätze inhaltlich mit dem gespeicherten Stand.
+
+## 1.3.0 – 2026-12-04
+- Konfiguration in **Tabs** gegliedert (Synchronisation, Datenquelle, SuperOffice, Zuordnung, Protokoll);
+  Links wie `/config#webhook` öffnen den passenden Tab, ein ungültiges Feld öffnet seinen Tab.
+- Cache-Busting für CSS und JS.
+
+## 1.2.0 – 2026-12-04
+- Protokoll: Zeitstempel auf jeder Zeile (Zeitzone aus `TZ`), Zugriffe mit der echten Client-IP aus
+  `X-Forwarded-For` statt der Docker-IP.
+- Rotierende Logdatei `data/logs/app.log` (Standard 5 Dateien à 30 MB, einstellbar); Rotation auch für die
+  Container-Ausgabe (`DOCKER_LOG_MAX_SIZE` / `DOCKER_LOG_MAX_FILES`).
+
+## 1.1.2 – 2026-12-04
+- README: externes Docker-Netzwerk `backend` und Reverse Proxy dokumentiert.
+
+## 1.1.1 – 2026-12-04
+- `docker-compose.yml`: `networks`-Block auf oberster Ebene.
+
+## 1.1.0 – 2026-12-04
+**Abruf nach den Empfehlungen von SuperOffice**
+- Paging mit `$orderby` auf den Primärschlüssel, `$top`/`$skip` mit mindestens 1000 Datensätzen je Seite.
+- Änderungsabruf: nur neue/geänderte Datensätze laden, Vollabgleich nach Zeitplan oder per Knopf.
+- Webhooks (Person/Firma geändert) lösen einen Lauf aus, mit Signaturprüfung.
+
+## 1.0.0 – 2026-12-04
+- Erste Version: Abgleich einer SuperOffice-Selektion, Archivabfrage oder Importdatei mit dem 3CX-Telefonbuch
+  (Importdatei oder API), Weboberfläche mit Status, Historie und Konfiguration, Anmeldung, Zugriffsliste,
+  Bereinigung von Rufnummern und E-Mail-Adressen, optionale Aufteilung der CSV-Datei.
