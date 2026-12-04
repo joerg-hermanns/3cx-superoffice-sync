@@ -12,6 +12,22 @@ from .sync import RunLogger, run_purge, run_sync
 
 log = logging.getLogger(__name__)
 
+_TRIGGERS = {"schedule": "Zeitplan", "manual": "manuell", "dryrun": "Testlauf", "purge": "Bereinigung",
+             "full": "Vollabgleich", "webhook": "Webhook"}
+_LEVELS = {"success": logging.INFO, "warning": logging.WARNING, "error": logging.ERROR}
+_STATUS = {"success": "erfolgreich", "warning": "mit Warnung", "error": "mit Fehler"}
+
+
+def summary_line(run_id: int, trigger: str, status: str, stats: dict[str, int], message: str,
+                 seconds: float) -> str:
+    """Zusammenfassung eines Laufs für das Logfile (eine Zeile)."""
+    counts = (f"Quelle {stats.get('source_count', 0)}, neu {stats.get('created', 0)}, "
+              f"geändert {stats.get('updated', 0)}, gelöscht {stats.get('deleted', 0)}, "
+              f"unverändert {stats.get('unchanged', 0)}, übersprungen {stats.get('skipped', 0)}, "
+              f"Fehler {stats.get('errors', 0)}")
+    return (f"Lauf #{run_id} ({_TRIGGERS.get(trigger, trigger)}) {_STATUS.get(status, status)} beendet "
+            f"nach {seconds:.0f} s – {counts} – {message}")
+
 
 def _ts(iso: str | None) -> float | None:
     if not iso:
@@ -56,6 +72,8 @@ class Scheduler:
         run_id = db.create_run(trigger)
         self.current_run_id = run_id
         logger = RunLogger(run_id)
+        started = time.monotonic()
+        log.info("Lauf #%s (%s) gestartet", run_id, _TRIGGERS.get(trigger, trigger))
         try:
             if trigger == "purge":
                 status, message = await run_purge(load_config(), logger)
@@ -65,6 +83,8 @@ class Scheduler:
             log.exception("Synchronisation fehlgeschlagen")
             logger.error(f"Abbruch: {exc}")
             status, message = "error", str(exc) or exc.__class__.__name__
+        log.log(_LEVELS.get(status, logging.INFO),
+                summary_line(run_id, trigger, status, logger.stats, message, time.monotonic() - started))
         try:
             db.finish_run(run_id, status, logger.stats, message, logger.text())
         finally:

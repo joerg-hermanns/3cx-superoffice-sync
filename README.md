@@ -347,6 +347,9 @@ Die App braucht ausgehend HTTPS zu `login.microsoftonline.com` und `graph.micros
 - *Synchronisieren* / *Testlauf* startet einen Lauf sofort, *Vollabgleich* lädt dabei alles neu aus SuperOffice
 - Protokoll: jede Zeile mit Zeitstempel (Zeitzone aus `TZ`), Zugriffe mit der echten Client-IP
   (hinter dem Reverse Proxy aus `X-Forwarded-For`, siehe [Client-IP hinter dem Proxy](#client-ip-hinter-dem-proxy)).
+  - Jeder Lauf schreibt Start und Zusammenfassung ins Logfile, z. B.
+    `Lauf #42 (Zeitplan) erfolgreich beendet nach 12 s – Quelle 2500, neu 3, geändert 1, … – 3CX-Importdatei erzeugt: … · Exchange: …`
+    (Läufe mit Warnung/Fehler als WARNING/ERROR); die Einzelheiten stehen im Protokoll des Laufs auf der Statusseite.
   - **Logdatei** `data/logs/app.log`, rotierend: Standard 5 Dateien à max. 30 MB
     (`app.log`, `app.log.1` … `app.log.4`). Einstellbar unter *Konfiguration → Protokoll*, gilt sofort.
   - **Container-Ausgabe**: `docker compose logs -f`, ebenfalls rotierend (Standard 5 × 30 MB), einstellbar über

@@ -3,6 +3,11 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.6.1 – 2026-12-05
+- Logfile (`data/logs/app.log` und `docker compose logs`): Start und **Zusammenfassung jedes Laufs** – Auslöser,
+  Ergebnis, Dauer, Quelle/neu/geändert/gelöscht/unverändert/übersprungen/Fehler und die Meldung des Laufs (bei
+  aktivem Exchange-Abgleich inkl. dessen Zahlen). Läufe mit Warnung bzw. Fehler stehen als WARNING bzw. ERROR im Log.
+
 ## 1.6.0 – 2026-12-05
 **Adressfelder für Exchange**
 - Neue Felder für die Feldzuordnung: `BusinessStreet`, `BusinessStreet2`, `BusinessPostalCode`, `BusinessCity`,
