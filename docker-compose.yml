@@ -9,12 +9,12 @@ services:
     ports:
       - "${WEB_PORT:-8081}:8080"
     volumes:
-      # Konfiguration, Datenbank, Importdatei und access.txt �~@~S direkt auf dem Host bearbeitbar
+      # Konfiguration, Datenbank, Importdatei und access.txt – direkt auf dem Host bearbeitbar
       - ./data:/data
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-    networks:
-      backend:
-        external: true
+networks:
+  backend:
+    external: true
