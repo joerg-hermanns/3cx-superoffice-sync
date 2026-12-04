@@ -1,0 +1,27 @@
+# Geheimnisse / lokale Umgebung
+.env
+.env.*
+!.env.example
+
+# Laufzeitdaten (Konfiguration mit verschlüsselten Secrets, SQLite, Exporte, access.txt)
+data/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Editor / Betriebssystem / lokale Tool-Konfiguration
+.claude/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

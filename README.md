@@ -1,0 +1,184 @@
+# SuperOffice → 3CX Telefonbuch-Sync
+
+Synchronisiert eine SuperOffice-Selektion (oder eine Archiv-Abfrage) regelmäßig in das
+**Firmen-Telefonbuch** einer 3CX V20 (on premises). Mit Webinterface für Status, Historie und Konfiguration.
+
+- Läuft als Docker-Container (Ubuntu + Docker Compose)
+- Einweg-Sync SuperOffice → 3CX: anlegen, ändern, löschen
+- Nur Kontakte, die die App selbst angelegt hat, werden geändert/gelöscht; manuell gepflegte 3CX-Kontakte bleiben unberührt
+- Löschschutz: Würde ein Lauf mehr als X % der Kontakte löschen (z. B. weil die Selektion versehentlich leer ist), wird nicht gelöscht
+- Bereinigung (abschaltbar): Rufnummern (`+49 (0)211 12-34` → `+492111234`) und E-Mail-Adressen
+  (`Max Muster <max@firma.de>` → `max@firma.de`, `mailto:` entfernt, bei mehreren Adressen die erste;
+  ohne erkennbare Adresse bleibt das Feld leer)
+- Testlauf-Funktion (zeigt, was passieren würde, ohne etwas zu ändern)
+- Login mit einem Benutzer aus der `.env`; Passwort nur als PBKDF2-SHA256-Hash (600 000 Iterationen) gespeichert
+- API-Secrets (SuperOffice, 3CX) liegen verschlüsselt (Fernet) im Datenordner
+- Zugriffsliste: Webinterface nur von erlaubten IP-Adressen, Netzen oder DNS-Namen erreichbar (`data/access.txt`)
+
+## Installation
+
+```bash
+git clone <repo> 3cx-superoffice-sync && cd 3cx-superoffice-sync
+cp .env.example .env
+docker compose build
+
+# Passwort-Hash erzeugen (fragt das Passwort ab) und in .env eintragen
+docker compose run --rm -it sync python -m app.hashpw
+
+# Geheimen Schlüssel erzeugen und in .env eintragen
+docker compose run --rm sync python -m app.hashpw --secret
+
+docker compose up -d
+```
+
+Danach ist das Webinterface unter `http://<server>:8081` erreichbar
+(Port änderbar über `WEB_PORT` in der `.env`).
+
+**Empfehlung:** Das Webinterface hinter einen Reverse Proxy mit HTTPS stellen (z. B. Caddy, Traefik, nginx)
+und dann `COOKIE_SECURE=true` setzen. Den Port 8081 nicht direkt ins Internet freigeben.
+
+Alle Daten liegen im Ordner **`./data`** neben der `docker-compose.yml` (`/data` im Container):
+`config.json`, `sync.db` (Historie und Zuordnungstabelle), `import/` (hochgeladene Datei) und `access.txt`.
+Eine Sicherung dieses Ordners genügt.
+
+## Zugriffsliste (erlaubte Adressen)
+
+Unter **Zugriff** lässt sich festlegen, von wo das Webinterface überhaupt benutzt werden darf. Alle anderen erhalten
+„Zugriff verweigert“ – noch vor der Anmeldeseite. Erlaubt sind:
+
+- einzelne IP-Adressen (`203.0.113.7`), auch IPv6
+- Netze in CIDR-Schreibweise (`192.168.10.0/24`)
+- **DNS-Namen** (`home.dyndns.org`) – werden jede Minute aufgelöst und sofort, wenn sich eine unbekannte Adresse
+  meldet. Dynamische Adressen funktionieren also. Ist ein Name vorübergehend nicht auflösbar, bleiben seine letzten
+  Adressen eine Stunde gültig.
+
+Die Liste wird als Textdatei **`data/access.txt`** gespeichert und kann mit jedem Editor bearbeitet werden – auch bei
+gestopptem Container. Änderungen gelten nach wenigen Sekunden, ohne Neustart:
+
+```
+enabled: yes
+192.168.10.0/24          # Büronetz
+203.0.113.7              # einzelne Adresse
+admin-home.dyndns.org    # Admin von zu Hause
+```
+
+`enabled: no` oder eine leere Liste bedeutet: keine Einschränkung. Beim Speichern im Webinterface wird eine Liste
+abgelehnt, die die eigene aktuelle Adresse aussperren würde („+ Meine Adresse“ fügt sie hinzu).
+**Trotzdem ausgesperrt?** Auf dem Server `data/access.txt` bearbeiten (eigene Adresse ergänzen oder `enabled: no`).
+Der Docker-Healthcheck `/healthz` ist immer erreichbar.
+
+### Client-IP hinter dem Proxy
+
+Hinter einem Reverse Proxy wird die Adresse aus dessen `X-Forwarded-For`- (bzw. `X-Real-IP`-) Header geprüft –
+aber nur, wenn die Anfrage tatsächlich von einem vertrauenswürdigen Proxy kommt. Von allen anderen werden diese Header
+verworfen, sonst könnte jeder seine Adresse fälschen. Standardmäßig vertraut werden Loopback und die Docker-Netze
+(`127.0.0.1/8, ::1, 172.16.0.0/12`), also ein Proxy auf dem Docker-Host oder in einem anderen Container.
+Läuft der Proxy woanders, dessen Adresse in der `.env` eintragen:
+
+```
+TRUSTED_PROXIES=192.168.10.5
+```
+
+Zeigt die Seite *Zugriff* unter „Ihre Adresse“ die Adresse des Proxys statt Ihrer eigenen, fehlt dieser Eintrag
+(oder der Proxy setzt keinen `X-Forwarded-For`-Header).
+
+## Einrichtung SuperOffice
+
+Für einen Hintergrunddienst wird ein **System User** benötigt:
+
+1. Im [SuperOffice Developer Portal](https://dev.superoffice.com) eine Anwendung registrieren
+   (Server-zu-Server / System User). Als **Redirect-URI** genau die URL eintragen, die im Webinterface unter
+   *Konfiguration → SuperOffice → Redirect-URI* angezeigt wird, z. B. `https://sync.firma.de/oauth/callback`.
+2. Von SuperOffice erhalten Sie **Client-ID** (Application ID), **Client-Secret** (Application Token) und den
+   **Private Key** der Anwendung (XML `<RSAKeyValue>` oder PEM).
+   Neue Anwendungen sind zunächst nur für die Entwicklungsumgebung (`sod`) freigeschaltet; für den
+   Produktivmandanten (`online`) muss die Freigabe bei SuperOffice beantragt werden.
+3. Im Webinterface eintragen: Umgebung, Anmeldemodus *System User*, Client-ID, Client-Secret, Private Key → **Speichern**.
+4. **„Mit SuperOffice verbinden …“** klicken und sich als **SuperOffice-Administrator** anmelden und zustimmen.
+   Die App übernimmt dabei automatisch den **Mandanten** (`Cust…`) und den **System User Token**.
+5. **„SuperOffice testen“** – es werden die gelieferten Spalten und eine Vorschau angezeigt.
+
+Alternativ: Modus *OAuth Refresh Token*. Ablauf wie oben, aber ohne Private Key; der Sync läuft dann mit
+den Rechten des Benutzers, der sich bei „Mit SuperOffice verbinden“ anmeldet.
+
+### Datenquelle
+
+- **Selektion** (empfohlen): Eine Selektion mit Zieltabelle *Person* anlegen (statisch oder dynamisch)
+  und deren ID eintragen. Die Selektion lässt sich in SuperOffice jederzeit anpassen, ohne die App anzufassen.
+- **Archiv-Abfrage**: Provider (z. B. `Person`) und OData-`$filter` frei angeben.
+
+Die abzurufenden Spalten und die Feldzuordnung sind frei konfigurierbar. In der Zuordnung werden
+Platzhalter verwendet, z. B. `{firstName} {lastName}` oder `{personContact/name}`.
+Mit **„SuperOffice testen“** sehen Sie die tatsächlich gelieferten Spalten und eine Vorschau der 3CX-Kontakte.
+
+## Alternative ohne SuperOffice-API: Datei-Import
+
+Wenn (noch) keine registrierte SuperOffice-Anwendung vorhanden ist:
+
+1. In SuperOffice die Selektion öffnen, die gewünschten Spalten einblenden (Vorname, Nachname, Firma, Telefon,
+   Mobil, E-Mail …, möglichst auch die **Personen-ID**) und die Liste nach Excel exportieren.
+2. Im Webinterface unter **Datei-Import** die `.xlsx`- oder `.csv`-Datei hochladen. Beim ersten Mal
+   „Feldzuordnung automatisch vorschlagen“ anhaken und die Vorschau prüfen.
+3. Synchronisieren (Haken „sofort synchronisieren“ oder auf der Statusseite).
+
+Für Aktualisierungen einfach einen neuen Export hochladen – Änderungen werden übernommen, nicht mehr enthaltene
+Personen in 3CX gelöscht (mit Löschschutz). Ohne ID-Spalte werden Kontakte über Vorname/Nachname/Firma/E-Mail
+erkannt; eine Namensänderung führt dann zu Löschen + Neuanlage.
+Tipp: Rufnummern in Excel als Text formatieren, sonst gehen führende `0` bzw. `+` verloren.
+
+**Späterer Wechsel auf die API:** Unter *Konfiguration → Wartung* zuerst die von der App angelegten Kontakte
+entfernen, dann die Datenquelle umstellen – sonst entstehen Duplikate.
+
+## Ziel „Importdatei“ (ohne 3CX-API) – Standard
+
+Die 3CX Configuration API steht nicht in jeder 3CX-Edition zur Verfügung. Deshalb ist das Standardziel
+(*Konfiguration → Synchronisation → Ziel*) eine **CSV-Datei im Importformat des 3CX-Firmentelefonbuchs**:
+
+- Jeder Lauf (automatisch oder „Importdatei jetzt erzeugen“) erzeugt die Datei neu.
+- Download auf der Statusseite: **3cx-telefonbuch.csv**.
+- Format exakt wie die offizielle 3CX-Beispieldatei (`ImportCompanyPhonebookSampleV20.csv`): Komma-getrennt,
+  UTF-8 ohne BOM, Windows-Zeilenenden, Kopfzeile
+  `FirstName,LastName,Company,Mobile,Mobile2,Home,Title,Business,Business2,Email,Other,BusinessFax,Department,Pager`.
+- Zuordnung: `CompanyName` → `Company`, `Mobile2` (Mobilnummer) → `Mobile`; alle anderen Felder heißen gleich.
+- Firmennamen werden auf 50 Zeichen gekürzt (längere lehnt der 3CX-Import laut Forum ab).
+- Optional zusätzlich Teildateien (große Dateien können den Import hängen lassen): unter *Konfiguration →
+  Synchronisation* ein-/ausschaltbar, Limit „Einträge pro Teildatei“ frei wählbar (Standard: an, 500).
+  Die Gesamtdatei wird immer erzeugt.
+
+**Import in 3CX:** Admin-Konsole → Kontakte/Telefonbuch → *Importieren* → Datei wählen (Firmentelefonbuch oder Abteilung).
+Vor einem erneuten Import die zuvor importierten Kontakte löschen, sonst können Duplikate entstehen.
+Hinweis aus dem 3CX-Forum: In der SMB-Edition gibt es kein Firmentelefonbuch.
+
+## Einrichtung 3CX (V20) – nur für Ziel „direkt per API“
+
+1. In der 3CX-Admin-Konsole unter *Integrationen → API* auf **„+ Hinzufügen“** klicken.
+2. Eine **Client-ID** frei vergeben (z. B. `superoffice-sync`), den Haken **„3CX Configuration API Access“** setzen,
+   Abteilung und Rolle wählen (Rolle mit Schreibrecht auf das Firmen-Telefonbuch, z. B. *System Admin*) → Speichern.
+3. Der **API-Key** wird nur einmal angezeigt – sofort kopieren.
+4. Im Webinterface die 3CX-URL so eintragen, wie die Admin-Konsole aufgerufen wird (z. B. `https://pbx.firma.de:5001`),
+   dazu Client-ID und API-Key → **Speichern** → **„3CX testen“**.
+
+Hinweise: Die Configuration API setzt je nach 3CX-Version eine entsprechende Lizenz voraus (z. B. Enterprise).
+Bei einem selbstsignierten Zertifikat „TLS-Zertifikat prüfen“ deaktivieren.
+
+Verwendete 3CX-Felder: `FirstName`, `LastName`, `CompanyName`, `Title`, `Department`, `Email`,
+`Business`, `Business2`, `Mobile2`, `Home`, `Home2`, `BusinessFax`, `Other`, `Pager`.
+
+## Betrieb
+
+- *Status*: aktueller Zustand, nächster Lauf, Historie der letzten 50 Läufe (Klick zeigt das Protokoll)
+- *Jetzt synchronisieren* / *Testlauf* startet einen Lauf sofort
+- Logs des Containers: `docker compose logs -f`
+- Update: `git pull && docker compose build && docker compose up -d`
+
+**Hinweis:** Wird die Schlüsselspalte geändert oder der Ordner `data` gelöscht, kennt die App ihre bereits
+angelegten 3CX-Kontakte nicht mehr. Diese müssen dann einmalig in 3CX entfernt werden, sonst entstehen Duplikate.
+Wird `SECRET_KEY` geändert, müssen die API-Secrets im Webinterface neu eingegeben werden.
+
+## Lokale Entwicklung (ohne Docker)
+
+```bash
+python -m venv .venv && .venv/bin/pip install -r requirements.txt
+export ADMIN_USERNAME=admin ADMIN_PASSWORD_HASH=... SECRET_KEY=... DATA_DIR=./data
+.venv/bin/uvicorn app.main:app --port 8081
+```

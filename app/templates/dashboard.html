@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block content %}
+{% for w in warnings %}
+<div class="flash flash-err">Konfiguration: {{ w }} – bitte das Secret neu eingeben.</div>
+{% endfor %}
+
+<section class="tiles">
+  <div class="tile">
+    <div class="tile-label">Status</div>
+    <div class="tile-value" id="st-state">
+      {% if status.running %}<span class="badge running">Synchronisiert …</span>
+      {% elif status.enabled %}<span class="badge success">Aktiv</span>
+      {% else %}<span class="badge muted">Zeitplan aus</span>{% endif %}
+    </div>
+    <div class="tile-sub">{% if status.enabled %}alle {{ status.interval_minutes }} Minuten{% else %}nur manuelle Läufe{% endif %}</div>
+  </div>
+  <div class="tile">
+    <div class="tile-label">Nächster Lauf</div>
+    <div class="tile-value" id="st-next">{{ status.next_run or "–" }}</div>
+  </div>
+  <div class="tile">
+    <div class="tile-label">Letzter Lauf</div>
+    <div class="tile-value">
+      {% if runs %}{% set r = runs[0] %}
+        <span class="badge {{ r.status }}">{{ STATUS_LABELS.get(r.status, r.status) }}</span>
+      {% else %}–{% endif %}
+    </div>
+    <div class="tile-sub">{% if runs %}{{ runs[0].started_at | dt }}{% endif %}</div>
+  </div>
+  {% if target == "csv" %}
+  <div class="tile">
+    <div class="tile-label">3CX-Importdatei</div>
+    <div class="tile-value">{% if export %}{{ export.count }} Kontakte{% else %}–{% endif %}</div>
+    <div class="tile-sub">{% if export %}erzeugt {{ export.created_at | dt }}{% else %}noch nicht erzeugt{% endif %}</div>
+  </div>
+  {% else %}
+  <div class="tile">
+    <div class="tile-label">Verwaltete Kontakte in 3CX</div>
+    <div class="tile-value" id="st-count">{{ status.managed_contacts }}</div>
+  </div>
+  {% endif %}
+</section>
+
+{% if target == "csv" %}
+<section class="card">
+  <h2>Importdatei für 3CX</h2>
+  {% if export %}
+  <p>
+    <a class="button primary-link" href="/export/3cx-telefonbuch.csv">⤓ 3cx-telefonbuch.csv herunterladen</a>
+    <span class="muted small">{{ export.count }} Kontakte · erzeugt {{ export.created_at | dt }}</span>
+  </p>
+  {% if export.parts %}
+  <p class="small">Zusätzlich in Teilen zu je {{ export.part_size or "" }} Kontakten (große Dateien können den 3CX-Import hängen lassen):
+    {% for p in export.parts %}<a href="/export/{{ p }}">{{ p }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% for n in export.notes %}<div class="flash flash-warn small">{{ n }}</div>{% endfor %}
+  {% else %}
+  <p class="muted">Noch keine Datei erzeugt – „Importdatei jetzt erzeugen“ klicken.</p>
+  {% endif %}
+  <p class="muted small">Import in 3CX: Admin-Konsole → <b>Kontakte / Telefonbuch</b> → <b>Importieren</b> → Datei auswählen
+    (Firmentelefonbuch oder Abteilung). Vorher die bisher importierten Kontakte löschen, sonst können doppelte Einträge entstehen.</p>
+</section>
+{% endif %}
+
+<section class="actions">
+  <form method="post" action="/sync/run" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit" class="primary" {% if status.running %}disabled{% endif %}>{% if target == "csv" %}Importdatei jetzt erzeugen{% else %}Jetzt synchronisieren{% endif %}</button>
+  </form>
+  <form method="post" action="/sync/run" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="dry_run" value="1">
+    <button type="submit" {% if status.running %}disabled{% endif %}
+            title="Liest beide Systeme und protokolliert, was geändert würde – ohne Änderungen in 3CX">Testlauf (ohne Änderungen)</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Letzte Synchronisationen</h2>
+  {% if runs %}
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>#</th><th>Start</th><th>Dauer</th><th>Auslöser</th><th>Status</th>
+        <th class="num">Quelle</th><th class="num">Neu</th><th class="num">Geändert</th>
+        <th class="num">Gelöscht</th><th class="num">Unverändert</th><th class="num">Übersprungen</th>
+        <th class="num">Fehler</th><th>Meldung</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in runs %}
+      <tr onclick="location.href='/runs/{{ r.id }}'" class="clickable">
+        <td><a href="/runs/{{ r.id }}">{{ r.id }}</a></td>
+        <td class="nowrap">{{ r.started_at | dt }}</td>
+        <td class="nowrap">{% if r.finished_at %}{{ duration(r) }}{% else %}…{% endif %}</td>
+        <td>{{ TRIGGER_LABELS.get(r.trigger, r.trigger) }}</td>
+        <td><span class="badge {{ r.status }}">{{ STATUS_LABELS.get(r.status, r.status) }}</span></td>
+        <td class="num">{{ r.source_count }}</td>
+        <td class="num">{{ r.created }}</td>
+        <td class="num">{{ r.updated }}</td>
+        <td class="num">{{ r.deleted }}</td>
+        <td class="num">{{ r.unchanged }}</td>
+        <td class="num">{{ r.skipped }}</td>
+        <td class="num {% if r.errors %}err{% endif %}">{{ r.errors }}</td>
+        <td class="msg">{{ r.message }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">Noch keine Synchronisation durchgeführt.</p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Seite aktualisieren, sobald sich der Status ändert (Lauf startet/endet)
+  const initial = {{ {"running": status.running, "last": status.last_run_id, "st": status.last_status} | tojson }};
+  setInterval(async () => {
+    try {
+      const r = await fetch("/api/status", {credentials: "same-origin"});
+      if (r.status === 401) { location.href = "/login"; return; }
+      const s = await r.json();
+      if (s.running !== initial.running || s.last_run_id !== initial.last || s.last_status !== initial.st) {
+        location.reload();
+      }
+      document.getElementById("st-next").textContent = s.next_run || "–";
+    } catch (e) { /* offline – ignorieren */ }
+  }, 5000);
+</script>
+{% endblock %}

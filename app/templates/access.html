@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Zugriff – SuperOffice → 3CX{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Zugriff</h1>
+  <form method="post" action="/access/refresh" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit" title="Alle DNS-Namen jetzt neu auflösen">↻ DNS-Namen auflösen</button>
+  </form>
+</div>
+<p class="muted">Das Webinterface kann nur von den hier eingetragenen Adressen benutzt werden – alle anderen erhalten
+  „Zugriff verweigert“, noch vor der Anmeldeseite. Erlaubt sind IP-Adressen, Netze (z. B. <code>192.168.10.0/24</code>)
+  und <b>DNS-Namen</b> (z. B. <code>home.dyndns.org</code>). DNS-Namen werden alle {{ refresh }} Sekunden aufgelöst und
+  sofort, wenn sich eine unbekannte Adresse meldet – dynamische Adressen funktionieren also.</p>
+
+{% if problems %}
+<div class="flash flash-err"><b>Nicht gespeichert:</b>
+  <ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+{% endif %}
+{% if file_problems %}
+<div class="flash flash-warn"><b>Zeilen in der Datei, die ignoriert werden:</b>
+  <ul>{% for p in file_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<section class="card">
+  <dl class="facts">
+    <dt>Status</dt>
+    <dd>{% if active %}<span class="badge success">aktiv</span>{% else %}<span class="badge muted">aus – keine Einschränkung</span>{% endif %}</dd>
+    <dt>Ihre Adresse</dt>
+    <dd><code>{{ my_ip }}</code>
+      {% if not active %}<span class="muted small">– erlaubt (Liste nicht aktiv)</span>
+      {% elif my_ok %}<span class="badge success">erlaubt</span> <span class="muted small">über {{ my_entry }}</span>
+      {% else %}<span class="badge error">nicht in der Liste</span>{% endif %}
+      <div class="muted small">Hinter einem Reverse Proxy ist das die Adresse aus dessen X-Forwarded-For-Header. Steht hier die
+        Adresse des Proxys, siehe „Client-IP hinter dem Proxy“ in der README.</div></dd>
+    <dt>Datei</dt>
+    <dd><code>{{ path }}</code> <span class="muted small">(auf dem Server: <code>./data/access.txt</code>)</span>
+      <div class="muted small">Lässt sich auch mit einem Texteditor bearbeiten, sogar bei gestopptem Container – der Weg
+        zurück, falls Sie sich ausgesperrt haben. Änderungen gelten nach wenigen Sekunden.</div></dd>
+  </dl>
+</section>
+
+<form method="post" action="/access" id="accessform">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <section class="card">
+    <label class="check"><input type="checkbox" name="enabled" {% if enabled %}checked{% endif %}>
+      Zugriff auf die folgenden Adressen beschränken</label>
+    <table class="mapping access-table">
+      <thead><tr><th>IP-Adresse, Netz oder DNS-Name</th><th>Notiz</th><th>Löst derzeit auf zu</th><th></th></tr></thead>
+      <tbody id="acc-rows">
+        {% for r in rows %}
+        <tr>
+          <td><input type="text" name="acc_value" value="{{ r.value }}" placeholder="192.168.10.0/24 oder home.dyndns.org"></td>
+          <td><input type="text" name="acc_note" value="{{ r.note }}" placeholder="z. B. Büro"></td>
+          <td class="small">
+            {% if r.dns %}
+              {% if r.ips %}{{ r.ips | join(", ") }}{% else %}<span class="err">–</span>{% endif %}
+              {% if r.error %}<br><span class="err">{{ "Auflösung fehlgeschlagen – letzte Adressen behalten" if r.ips else "nicht auflösbar" }}: {{ r.error }}</span>{% endif %}
+              {% if r.age is not none %}<br><span class="muted">vor {{ r.age | int }} s aufgelöst</span>{% endif %}
+            {% else %}<span class="muted">–</span>{% endif %}
+          </td>
+          <td><button type="button" class="link danger" data-acc-remove title="Entfernen">entfernen</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div class="actions">
+      <button type="button" data-acc-add>+ Eintrag</button>
+      <button type="button" data-acc-add="{{ my_ip }}" data-note="meine Adresse">+ Meine Adresse ({{ my_ip }})</button>
+    </div>
+    <p class="muted small">Beim Speichern wird geprüft, ob Ihre aktuelle Adresse weiterhin erlaubt ist – über das
+      Webinterface können Sie sich also nicht aussperren. Leere Liste oder ausgeschalteter Schalter = keine Einschränkung.
+      Der Healthcheck <code>/healthz</code> ist immer erreichbar.</p>
+  </section>
+  <div class="actions">
+    <a class="button" href="/access">Abbrechen</a>
+    <button type="submit" class="primary">Speichern</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const rows = document.getElementById("acc-rows");
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  document.addEventListener("click", (ev) => {
+    const t = ev.target;
+    if (t.matches("[data-acc-add]")) {
+      rows.insertAdjacentHTML("beforeend", `<tr>
+        <td><input type="text" name="acc_value" value="${esc(t.dataset.accAdd || "")}" placeholder="192.168.10.0/24 oder home.dyndns.org"></td>
+        <td><input type="text" name="acc_note" value="${esc(t.dataset.note || "")}" placeholder="z. B. Büro"></td>
+        <td class="small muted">neu</td>
+        <td><button type="button" class="link danger" data-acc-remove title="Entfernen">entfernen</button></td></tr>`);
+      if (!t.dataset.accAdd) rows.lastElementChild.querySelector("input").focus();
+    } else if (t.matches("[data-acc-remove]")) {
+      t.closest("tr").remove();
+    }
+  });
+})();
+</script>
+{% endblock %}

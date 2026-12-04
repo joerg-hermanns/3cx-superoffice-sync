@@ -1,0 +1,96 @@
+"""Hintergrund-Scheduler (läuft im selben Prozess wie das Webinterface)."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from datetime import datetime
+
+from . import db
+from .config import load_config
+from .sync import RunLogger, run_purge, run_sync
+
+log = logging.getLogger(__name__)
+
+
+def _ts(iso: str | None) -> float | None:
+    if not iso:
+        return None
+    try:
+        return datetime.fromisoformat(iso).timestamp()
+    except ValueError:
+        return None
+
+
+class Scheduler:
+    def __init__(self) -> None:
+        self.started = time.time()
+        self.running = False
+        self.current_run_id: int | None = None
+        self.next_run: float | None = None
+        self._wake = asyncio.Event()
+        self._tasks: set[asyncio.Task] = set()
+
+    def wake(self) -> None:
+        self._wake.set()
+
+    def trigger(self, dry_run: bool = False, purge: bool = False) -> bool:
+        if self.running:
+            return False
+        self.running = True  # sofort belegen, um Doppelstarts zu verhindern
+        kind = "purge" if purge else ("dryrun" if dry_run else "manual")
+        task = asyncio.create_task(self._run(kind, dry_run))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return True
+
+    async def _run(self, trigger: str, dry_run: bool) -> None:
+        self.running = True
+        run_id = db.create_run(trigger)
+        self.current_run_id = run_id
+        logger = RunLogger(run_id)
+        try:
+            if trigger == "purge":
+                status, message = await run_purge(load_config(), logger)
+            else:
+                status, message = await run_sync(load_config(), logger, dry_run)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("Synchronisation fehlgeschlagen")
+            logger.error(f"Abbruch: {exc}")
+            status, message = "error", str(exc) or exc.__class__.__name__
+        try:
+            db.finish_run(run_id, status, logger.stats, message, logger.text())
+        finally:
+            self.running = False
+            self.current_run_id = None
+            self._wake.set()
+
+    async def loop(self) -> None:
+        await asyncio.sleep(5)
+        while True:
+            try:
+                cfg = load_config()["sync"]
+                if cfg.get("enabled"):
+                    interval = max(5, int(cfg.get("interval_minutes", 60))) * 60
+                    base = _ts(db.last_finished_at()) or self.started
+                    self.next_run = base + interval
+                    if time.time() >= self.next_run and not self.running:
+                        await self._run("schedule", False)
+                        continue
+                    timeout = max(1.0, min(self.next_run - time.time(), 60.0))
+                else:
+                    self.next_run = None
+                    timeout = 60.0
+                self._wake.clear()
+                try:
+                    await asyncio.wait_for(self._wake.wait(), timeout)
+                except asyncio.TimeoutError:
+                    pass
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001
+                log.exception("Fehler im Scheduler")
+                await asyncio.sleep(30)
+
+
+scheduler = Scheduler()

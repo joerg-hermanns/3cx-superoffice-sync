@@ -1,0 +1,167 @@
+"""SQLite: Synchronisationsläufe (Historie) und Zuordnung SuperOffice -> 3CX."""
+from __future__ import annotations
+
+import sqlite3
+import threading
+from datetime import datetime, timezone
+from typing import Any
+
+from .settings import settings
+
+_lock = threading.Lock()
+_conn: sqlite3.Connection | None = None
+
+MAX_RUNS = 500
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    status TEXT NOT NULL,
+    trigger TEXT NOT NULL,
+    source_count INTEGER DEFAULT 0,
+    created INTEGER DEFAULT 0,
+    updated INTEGER DEFAULT 0,
+    deleted INTEGER DEFAULT 0,
+    unchanged INTEGER DEFAULT 0,
+    skipped INTEGER DEFAULT 0,
+    errors INTEGER DEFAULT 0,
+    message TEXT DEFAULT '',
+    log TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS contacts (
+    so_key TEXT PRIMARY KEY,
+    tcx_id TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    display TEXT DEFAULT '',
+    updated_at TEXT NOT NULL
+);
+"""
+
+STAT_FIELDS = ("source_count", "created", "updated", "deleted", "unchanged", "skipped", "errors")
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _db() -> sqlite3.Connection:
+    global _conn
+    if _conn is None:
+        settings.data_dir.mkdir(parents=True, exist_ok=True)
+        _conn = sqlite3.connect(settings.data_dir / "sync.db", check_same_thread=False)
+        _conn.row_factory = sqlite3.Row
+        _conn.execute("PRAGMA journal_mode=WAL")
+    return _conn
+
+
+def init() -> None:
+    with _lock:
+        c = _db()
+        c.executescript(SCHEMA)
+        # Beim Neustart abgebrochene Läufe markieren
+        c.execute(
+            "UPDATE runs SET status='error', finished_at=?, message='Abgebrochen (Neustart)' "
+            "WHERE status='running'",
+            (now_iso(),),
+        )
+        c.commit()
+
+
+# --- Läufe ------------------------------------------------------------------
+
+def create_run(trigger: str) -> int:
+    with _lock:
+        c = _db()
+        cur = c.execute(
+            "INSERT INTO runs (started_at, status, trigger) VALUES (?, 'running', ?)",
+            (now_iso(), trigger),
+        )
+        c.execute(
+            "DELETE FROM runs WHERE id NOT IN (SELECT id FROM runs ORDER BY id DESC LIMIT ?)",
+            (MAX_RUNS,),
+        )
+        c.commit()
+        return int(cur.lastrowid)
+
+
+def update_run_log(run_id: int, log_text: str, stats: dict[str, int]) -> None:
+    with _lock:
+        c = _db()
+        sets = ", ".join(f"{k}=?" for k in STAT_FIELDS)
+        c.execute(
+            f"UPDATE runs SET log=?, {sets} WHERE id=?",
+            (log_text, *[int(stats.get(k, 0)) for k in STAT_FIELDS], run_id),
+        )
+        c.commit()
+
+
+def finish_run(run_id: int, status: str, stats: dict[str, int], message: str, log_text: str) -> None:
+    with _lock:
+        c = _db()
+        sets = ", ".join(f"{k}=?" for k in STAT_FIELDS)
+        c.execute(
+            f"UPDATE runs SET finished_at=?, status=?, message=?, log=?, {sets} WHERE id=?",
+            (now_iso(), status, message[:1000], log_text,
+             *[int(stats.get(k, 0)) for k in STAT_FIELDS], run_id),
+        )
+        c.commit()
+
+
+def list_runs(limit: int = 50) -> list[dict[str, Any]]:
+    with _lock:
+        rows = _db().execute(
+            "SELECT id, started_at, finished_at, status, trigger, source_count, created, updated, "
+            "deleted, unchanged, skipped, errors, message FROM runs ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_run(run_id: int) -> dict[str, Any] | None:
+    with _lock:
+        row = _db().execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def last_finished_at(exclude_trigger: str = "dryrun") -> str | None:
+    with _lock:
+        row = _db().execute(
+            "SELECT finished_at FROM runs WHERE finished_at IS NOT NULL AND trigger != ? "
+            "ORDER BY id DESC LIMIT 1",
+            (exclude_trigger,),
+        ).fetchone()
+        return row["finished_at"] if row else None
+
+
+# --- Zuordnungen --------------------------------------------------------------
+
+def get_mappings() -> dict[str, dict[str, str]]:
+    with _lock:
+        rows = _db().execute("SELECT so_key, tcx_id, hash FROM contacts").fetchall()
+        return {r["so_key"]: {"tcx_id": r["tcx_id"], "hash": r["hash"]} for r in rows}
+
+
+def upsert_mapping(so_key: str, tcx_id: str, hash_: str, display: str) -> None:
+    with _lock:
+        c = _db()
+        c.execute(
+            "INSERT INTO contacts (so_key, tcx_id, hash, display, updated_at) VALUES (?,?,?,?,?) "
+            "ON CONFLICT(so_key) DO UPDATE SET tcx_id=excluded.tcx_id, hash=excluded.hash, "
+            "display=excluded.display, updated_at=excluded.updated_at",
+            (so_key, tcx_id, hash_, display, now_iso()),
+        )
+        c.commit()
+
+
+def delete_mapping(so_key: str) -> None:
+    with _lock:
+        c = _db()
+        c.execute("DELETE FROM contacts WHERE so_key=?", (so_key,))
+        c.commit()
+
+
+def count_mappings() -> int:
+    with _lock:
+        return int(_db().execute("SELECT COUNT(*) FROM contacts").fetchone()[0])

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}SuperOffice → 3CX{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">⇄</span> SuperOffice → 3CX Sync</div>
+    {% if user %}
+    <nav>
+      <a href="/" class="{% if request.url.path == '/' %}active{% endif %}">Status</a>
+      <a href="/import" class="{% if request.url.path.startswith('/import') %}active{% endif %}">Datei-Import</a>
+      <a href="/config"class="{% if request.url.path.startswith('/config') %}active{% endif %}">Konfiguration</a>
+      <a href="/access" class="{% if request.url.path.startswith('/access') %}active{% endif %}">Zugriff</a>
+      <form method="post" action="/logout" class="inline">
+        <button type="submit" class="link">Abmelden ({{ user }})</button>
+      </form>
+    </nav>
+    {% endif %}
+  </header>
+  <main>
+    {% if flash %}
+    <div class="flash flash-{{ flash[0] }}">{{ flash[1] }}</div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <script>window.CSRF = "{{ csrf }}";</script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

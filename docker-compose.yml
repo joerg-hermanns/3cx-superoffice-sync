@@ -1,0 +1,20 @@
+services:
+  sync:
+    build: .
+    image: 3cx-superoffice-sync:latest
+    container_name: 3cx-superoffice-sync
+    restart: unless-stopped
+    env_file: .env
+    networks: [backend]
+    ports:
+      - "${WEB_PORT:-8081}:8080"
+    volumes:
+      # Konfiguration, Datenbank, Importdatei und access.txt �~@~S direkt auf dem Host bearbeitbar
+      - ./data:/data
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+    networks:
+      backend:
+        external: true
