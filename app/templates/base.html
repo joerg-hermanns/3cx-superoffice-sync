@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="{{ lang() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,12 +11,12 @@
     <div class="brand"><span class="logo">⇄</span> SuperOffice → 3CX Sync</div>
     {% if user %}
     <nav>
-      <a href="/" class="{% if request.url.path == '/' %}active{% endif %}">Status</a>
-      <a href="/import" class="{% if request.url.path.startswith('/import') %}active{% endif %}">Datei-Import</a>
-      <a href="/config"class="{% if request.url.path.startswith('/config') %}active{% endif %}">Konfiguration</a>
-      <a href="/access" class="{% if request.url.path.startswith('/access') %}active{% endif %}">Zugriff</a>
+      <a href="/" class="{% if request.url.path == '/' %}active{% endif %}">{{ _("Status") }}</a>
+      <a href="/import" class="{% if request.url.path.startswith('/import') %}active{% endif %}">{{ _("File import") }}</a>
+      <a href="/config"class="{% if request.url.path.startswith('/config') %}active{% endif %}">{{ _("Configuration") }}</a>
+      <a href="/access" class="{% if request.url.path.startswith('/access') %}active{% endif %}">{{ _("Access") }}</a>
       <form method="post" action="/logout" class="inline">
-        <button type="submit" class="link">Abmelden ({{ user }})</button>
+        <button type="submit" class="link">{{ _("Sign out ({user})", user=user) }}</button>
       </form>
     </nav>
     {% endif %}
@@ -28,7 +28,12 @@
     {% block content %}{% endblock %}
   </main>
   <footer class="footer muted">3CX-SuperOffice-Sync {{ version }}</footer>
-  <script>window.CSRF = "{{ csrf }}";</script>
+  <script>
+    window.CSRF = "{{ csrf }}";
+    window.I18N = {{ js_texts() | tojson }};
+    // Übersetzung für Skripte: tr(text, werte) – Texte in app/locales/<sprache>/*.json mit Schlüssel "js:" + text
+    window.tr = (s, v) => (window.I18N[s] || s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v) ? v[k] : m);
+  </script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

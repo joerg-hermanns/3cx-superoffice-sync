@@ -3,6 +3,20 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.7.1 – 2026-12-05
+- Referenzsprache ist jetzt **Englisch**: Die Texte im Code sind englisch, die deutschen Texte stehen in
+  `app/locales/de/*.json` (Schlüssel = englischer Originaltext). Voreinstellung der Oberfläche bleibt Deutsch.
+  Eigene Anpassungen in `data/locales/de/*.json` verwenden entsprechend den englischen Text als Schlüssel.
+- Neu abgebrochene Läufe (Neustart) werden in der eingestellten Sprache angezeigt.
+
+## 1.7.0 – 2026-12-05
+**Deutsch / English**
+- Oberfläche, Meldungen, Lauf-Protokolle und Logfile wahlweise auf Deutsch oder Englisch
+  (*Konfiguration → Synchronisation → Sprache / Language*). Datumsformat auf Englisch `YYYY-MM-DD HH:MM:SS`.
+- Texte in Sprachdateien `app/locales/<sprache>/*.json` (Schlüssel = deutscher Originaltext); eigene Anpassungen
+  ohne Neubau in `data/locales/<sprache>/*.json`.
+- `tools/check_i18n.py` meldet fehlende Übersetzungen und abweichende Platzhalter.
+
 ## 1.6.1 – 2026-12-05
 - Logfile (`data/logs/app.log` und `docker compose logs`): Start und **Zusammenfassung jedes Laufs** – Auslöser,
   Ergebnis, Dauer, Quelle/neu/geändert/gelöscht/unverändert/übersprungen/Fehler und die Meldung des Laufs (bei

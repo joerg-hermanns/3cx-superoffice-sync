@@ -17,6 +17,8 @@ import httpx
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
+from .i18n import t
+
 CLAIM_TICKET = "http://schemes.superoffice.net/identity/ticket"
 CLAIM_WEBAPI = "http://schemes.superoffice.net/identity/webapi_url"
 CLAIM_CTX = "http://schemes.superoffice.net/identity/ctx"
@@ -28,9 +30,9 @@ PAGE_SIZE_DEFAULT, PAGE_SIZE_MIN, PAGE_SIZE_MAX = 1000, 1000, 5000
 # hinzugefügt/entfernt) bietet SuperOffice keine Webhook-Ereignisse – dafür bleibt der Zeitplan nötig.
 WEBHOOK_EVENTS = ["person.created", "person.changed", "person.deleted",
                   "contact.changed", "contact.deleted"]
-WEBHOOK_STATES = {0: "unbekannt", 1: "aktiv", 2: "gestoppt", 3: "zu viele Fehler (von SuperOffice deaktiviert)",
-                  "Unknown": "unbekannt", "Active": "aktiv", "Stopped": "gestoppt",
-                  "TooManyErrors": "zu viele Fehler (von SuperOffice deaktiviert)"}
+WEBHOOK_STATES = {0: "unknown", 1: "active", 2: "stopped", 3: "too many errors (disabled by SuperOffice)",
+                  "Unknown": "unknown", "Active": "active", "Stopped": "stopped",
+                  "TooManyErrors": "too many errors (disabled by SuperOffice)"}
 
 
 def webhook_signature(secret: str, body: bytes) -> str:
@@ -57,7 +59,7 @@ def load_private_key(text: str) -> rsa.RSAPrivateKey:
     """Akzeptiert PEM oder das von SuperOffice ausgelieferte XML-Format (<RSAKeyValue>)."""
     text = (text or "").strip()
     if not text:
-        raise SuperOfficeError("Kein Private Key konfiguriert")
+        raise SuperOfficeError(t("No private key configured"))
     if text.startswith("<"):
         try:
             root = ET.fromstring(text)
@@ -65,7 +67,7 @@ def load_private_key(text: str) -> rsa.RSAPrivateKey:
             def num(tag: str) -> int:
                 value = root.findtext(tag)
                 if not value:
-                    raise SuperOfficeError(f"Private Key (XML): Element <{tag}> fehlt")
+                    raise SuperOfficeError(t("Private key (XML): element <{tag}> is missing", tag=tag))
                 return int.from_bytes(base64.b64decode(value.strip()), "big")
 
             public = rsa.RSAPublicNumbers(num("Exponent"), num("Modulus"))
@@ -76,13 +78,13 @@ def load_private_key(text: str) -> rsa.RSAPrivateKey:
             )
             return private.private_key()
         except ET.ParseError as exc:
-            raise SuperOfficeError(f"Private Key (XML) ungültig: {exc}") from exc
+            raise SuperOfficeError(t("Private key (XML) invalid: {exc}", exc=exc)) from exc
     try:
         key = serialization.load_pem_private_key(text.encode(), password=None)
     except Exception as exc:
-        raise SuperOfficeError(f"Private Key (PEM) ungültig: {exc}") from exc
+        raise SuperOfficeError(t("Private key (PEM) invalid: {exc}", exc=exc)) from exc
     if not isinstance(key, rsa.RSAPrivateKey):
-        raise SuperOfficeError("Private Key ist kein RSA-Schlüssel")
+        raise SuperOfficeError(t("Private key is not an RSA key"))
     return key
 
 
@@ -91,7 +93,7 @@ def jwt_claims(token: str) -> dict[str, Any]:
         payload = token.split(".")[1]
         return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
     except Exception as exc:
-        raise SuperOfficeError("Token von SuperOffice konnte nicht gelesen werden") from exc
+        raise SuperOfficeError(t("Could not read the token from SuperOffice")) from exc
 
 
 def normalize_api_base(url: str) -> str:
@@ -133,7 +135,8 @@ async def exchange_code(cfg: dict[str, Any], code: str, redirect_uri: str) -> di
             },
         )
     if resp.status_code != 200:
-        raise SuperOfficeError(f"Token-Abruf fehlgeschlagen ({resp.status_code}): {resp.text[:300]}")
+        raise SuperOfficeError(t("Token request failed ({status}): {detail}",
+                                 status=resp.status_code, detail=resp.text[:300]))
     return resp.json()
 
 
@@ -182,13 +185,13 @@ class SuperOfficeClient:
         cfg = self.cfg
         mode = cfg.get("auth_mode", "system_user")
         if not cfg.get("client_id") or not cfg.get("client_secret"):
-            raise SuperOfficeError("Client-ID und Client-Secret der SuperOffice-Anwendung fehlen")
+            raise SuperOfficeError(t("Client ID and client secret of the SuperOffice application are missing"))
 
         if mode == "system_user":
             if not cfg.get("tenant"):
-                raise SuperOfficeError("Mandant (Context Identifier, z.B. Cust12345) fehlt")
+                raise SuperOfficeError(t("Tenant (context identifier, e.g. Cust12345) is missing"))
             if not cfg.get("system_user_token"):
-                raise SuperOfficeError("System User Token fehlt")
+                raise SuperOfficeError(t("System user token is missing"))
             key = load_private_key(cfg.get("private_key", ""))
             stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M")
             to_sign = f"{cfg['system_user_token']}.{stamp}"
@@ -206,18 +209,19 @@ class SuperOfficeClient:
             )
             if resp.status_code != 200:
                 raise SuperOfficeError(
-                    f"System-User-Anmeldung fehlgeschlagen ({resp.status_code}): {resp.text[:300]}"
+                    t("System user login failed ({status}): {detail}",
+                      status=resp.status_code, detail=resp.text[:300])
                 )
             data = resp.json()
             ok = data.get("IsSuccessful", data.get("isSuccessful"))
             token = data.get("Token") or data.get("token")
             if not ok or not token:
-                msg = data.get("ErrorMessage") or data.get("errorMessage") or "unbekannter Fehler"
-                raise SuperOfficeError(f"System-User-Anmeldung abgelehnt: {msg}")
+                msg = data.get("ErrorMessage") or data.get("errorMessage") or t("unknown error")
+                raise SuperOfficeError(t("System user login rejected: {msg}", msg=msg))
             claims = jwt_claims(token)
             ticket = claims.get(CLAIM_TICKET)
             if not ticket:
-                raise SuperOfficeError("Antwort enthält kein Ticket")
+                raise SuperOfficeError(t("Response contains no ticket"))
             self._headers = {
                 "Authorization": f"SOTicket {ticket}",
                 "SO-AppToken": cfg["client_secret"],
@@ -228,7 +232,7 @@ class SuperOfficeClient:
         elif mode == "refresh_token":
             if not cfg.get("refresh_token"):
                 raise SuperOfficeError(
-                    "Kein Refresh Token vorhanden – bitte im Webinterface 'Mit SuperOffice verbinden' ausführen"
+                    t("No refresh token available – please run 'Connect to SuperOffice' in the web interface")
                 )
             form = {
                 "grant_type": "refresh_token",
@@ -241,12 +245,13 @@ class SuperOfficeClient:
             resp = await client.post(f"{login_host(cfg)}/login/common/oauth/tokens", data=form)
             if resp.status_code != 200:
                 raise SuperOfficeError(
-                    f"Token-Erneuerung fehlgeschlagen ({resp.status_code}): {resp.text[:300]}"
+                    t("Token refresh failed ({status}): {detail}",
+                      status=resp.status_code, detail=resp.text[:300])
                 )
             data = resp.json()
             access = data.get("access_token")
             if not access:
-                raise SuperOfficeError("Antwort enthält kein access_token")
+                raise SuperOfficeError(t("Response contains no access_token"))
             new_refresh = data.get("refresh_token")
             if new_refresh and new_refresh != cfg["refresh_token"]:
                 cfg["refresh_token"] = new_refresh
@@ -258,7 +263,7 @@ class SuperOfficeClient:
             if data.get("id_token"):
                 webapi = jwt_claims(data["id_token"]).get(CLAIM_WEBAPI)
         else:
-            raise SuperOfficeError(f"Unbekannter Anmeldemodus: {mode}")
+            raise SuperOfficeError(t("Unknown authentication mode: {mode}", mode=mode))
 
         if cfg.get("webapi_url"):
             self.api_base = normalize_api_base(cfg["webapi_url"])
@@ -267,7 +272,7 @@ class SuperOfficeClient:
         elif cfg.get("tenant"):
             self.api_base = normalize_api_base(f"{login_host(cfg)}/{cfg['tenant'].strip()}")
         else:
-            raise SuperOfficeError("Web-API-URL konnte nicht ermittelt werden (Mandant angeben)")
+            raise SuperOfficeError(t("Could not determine the Web API URL (specify the tenant)"))
 
     async def _request(self, client: httpx.AsyncClient, method: str, url: str,
                        params: dict | None = None, json_body: Any = None) -> Any:
@@ -290,8 +295,8 @@ class SuperOfficeClient:
             try:
                 return resp.json()
             except ValueError as exc:
-                raise SuperOfficeError(f"Ungültige Antwort von {full}: {resp.text[:200]}") from exc
-        raise SuperOfficeError("Anmeldung an SuperOffice fehlgeschlagen (401)")
+                raise SuperOfficeError(t("Invalid response from {url}: {detail}", url=full, detail=resp.text[:200])) from exc
+        raise SuperOfficeError(t("Login to SuperOffice failed (401)"))
 
     async def _get(self, client: httpx.AsyncClient, url: str, params: dict | None = None) -> Any:
         return await self._request(client, "GET", url, params=params)
@@ -306,7 +311,7 @@ class SuperOfficeClient:
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
             data = await self._request(client, "POST", "v1/Webhook", json_body=body)
         if not isinstance(data, dict) or not (data.get("WebhookId") or data.get("webhookId")):
-            raise SuperOfficeError("SuperOffice hat keine Webhook-ID zurückgegeben")
+            raise SuperOfficeError(t("SuperOffice did not return a webhook ID"))
         return data
 
     async def get_webhook(self, webhook_id: str) -> dict[str, Any]:
@@ -345,17 +350,17 @@ class SuperOfficeClient:
         if mode == "selection":
             sid = str(cfg.get("selection_id", "")).strip()
             if not sid.isdigit():
-                raise SuperOfficeError("Selektions-ID fehlt oder ist ungültig")
+                raise SuperOfficeError(t("Selection ID is missing or invalid"))
             path = f"v1/Selection/{sid}/Members"
         elif mode == "archive":
             provider = (cfg.get("archive_provider") or "").strip()
             if not re.fullmatch(r"[A-Za-z0-9_]+", provider):
-                raise SuperOfficeError("Archiv-Provider fehlt oder ist ungültig")
+                raise SuperOfficeError(t("Archive provider is missing or invalid"))
             path = f"v1/archive/{provider}"
             if (cfg.get("archive_filter") or "").strip():
                 filters.append(cfg["archive_filter"].strip())
         else:
-            raise SuperOfficeError(f"Unbekannte Datenquelle: {mode}")
+            raise SuperOfficeError(t("Unknown data source: {mode}", mode=mode))
         if extra_filter:
             filters.append(extra_filter)
 
@@ -372,10 +377,10 @@ class SuperOfficeClient:
                 data = await self._get(client, path, params)
                 page = data.get("value") if isinstance(data, dict) else data
                 if not isinstance(page, list):
-                    raise SuperOfficeError("Antwort enthält keine 'value'-Liste")
+                    raise SuperOfficeError(t("Response contains no 'value' list"))
                 rows.extend(page)
                 if log:
-                    r = log(f"SuperOffice: {len(rows)} Datensätze geladen")
+                    r = log(t("SuperOffice: {n} records loaded", n=len(rows)))
                     if r is not None:
                         await r
                 if max_rows and len(rows) >= max_rows:
@@ -387,7 +392,7 @@ class SuperOfficeClient:
                     break
                 params["$skip"] += len(page)
             else:
-                raise SuperOfficeError("Zu viele Seiten – Abbruch")
+                raise SuperOfficeError(t("Too many pages – aborting"))
         return rows
 
 

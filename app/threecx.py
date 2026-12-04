@@ -6,6 +6,8 @@ from typing import Any
 
 import httpx
 
+from .i18n import t
+
 TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 PAGE = 500
 
@@ -18,9 +20,9 @@ class ThreeCXClient:
     def __init__(self, cfg: dict[str, Any]):
         base = (cfg.get("base_url") or "").strip().rstrip("/")
         if not base.startswith(("http://", "https://")):
-            raise ThreeCXError("3CX-URL fehlt oder ist ungültig (z.B. https://pbx.firma.de:5001)")
+            raise ThreeCXError(t("3CX URL is missing or invalid (e.g. https://pbx.company.com:5001)"))
         if not cfg.get("client_id") or not cfg.get("client_secret"):
-            raise ThreeCXError("3CX Client-ID bzw. API-Key fehlt")
+            raise ThreeCXError(t("3CX client ID or API key is missing"))
         self.base = base
         self.cfg = cfg
         self._token: str | None = None
@@ -43,11 +45,12 @@ class ThreeCXClient:
             },
         )
         if resp.status_code != 200:
-            raise ThreeCXError(f"3CX-Anmeldung fehlgeschlagen ({resp.status_code}): {resp.text[:300]}")
+            raise ThreeCXError(t("3CX login failed ({status}): {detail}",
+                                   status=resp.status_code, detail=resp.text[:300]))
         data = resp.json()
         self._token = data.get("access_token")
         if not self._token:
-            raise ThreeCXError("3CX-Anmeldung: kein access_token erhalten")
+            raise ThreeCXError(t("3CX login: no access_token received"))
         self._expires = time.time() + max(60, int(data.get("expires_in", 3600)) - 60)
 
     async def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
@@ -64,11 +67,12 @@ class ThreeCXClient:
                 self._token = None
                 continue
             return resp
-        raise ThreeCXError("3CX: nicht autorisiert (401)")
+        raise ThreeCXError(t("3CX: unauthorized (401)"))
 
     @staticmethod
     def _fail(resp: httpx.Response, what: str) -> None:
-        raise ThreeCXError(f"{what} fehlgeschlagen ({resp.status_code}): {resp.text[:300]}")
+        raise ThreeCXError(t("{what} failed ({status}): {detail}",
+                               what=what, status=resp.status_code, detail=resp.text[:300]))
 
     async def list_contact_ids(self) -> set[str]:
         ids: set[str] = set()
@@ -78,7 +82,7 @@ class ThreeCXClient:
                 "GET", "Contacts", params={"$select": "Id", "$top": PAGE, "$skip": skip}
             )
             if resp.status_code != 200:
-                self._fail(resp, "Kontakte lesen")
+                self._fail(resp, t("Reading contacts"))
             page = resp.json().get("value", [])
             ids.update(str(c["Id"]) for c in page if "Id" in c)
             if len(page) < PAGE:
@@ -88,10 +92,10 @@ class ThreeCXClient:
     async def create_contact(self, data: dict[str, str]) -> str:
         resp = await self._request("POST", "Contacts", json=data)
         if resp.status_code not in (200, 201):
-            self._fail(resp, "Kontakt anlegen")
+            self._fail(resp, t("Creating contact"))
         body = resp.json()
         if "Id" not in body:
-            raise ThreeCXError("Kontakt angelegt, aber keine Id erhalten")
+            raise ThreeCXError(t("Contact created, but no ID received"))
         return str(body["Id"])
 
     async def update_contact(self, contact_id: str, data: dict[str, str]) -> bool:
@@ -100,10 +104,10 @@ class ThreeCXClient:
         if resp.status_code == 404:
             return False
         if resp.status_code not in (200, 204):
-            self._fail(resp, "Kontakt aktualisieren")
+            self._fail(resp, t("Updating contact"))
         return True
 
     async def delete_contact(self, contact_id: str) -> None:
         resp = await self._request("DELETE", f"Contacts({int(contact_id)})")
         if resp.status_code not in (200, 204, 404):
-            self._fail(resp, "Kontakt löschen")
+            self._fail(resp, t("Deleting contact"))

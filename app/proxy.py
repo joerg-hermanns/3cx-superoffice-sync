@@ -35,7 +35,8 @@ def parse_networks(value: str) -> list | None:
             try:
                 nets.append(ipaddress.ip_network(part, strict=False))
             except ValueError:
-                log.error("TRUSTED_PROXIES: „%s“ ist keine IP-Adresse und kein Netz – ignoriert", part)
+                from .i18n import t
+                log.error(t("TRUSTED_PROXIES: “%s” is neither an IP address nor a network – ignored"), part)
     return nets
 
 

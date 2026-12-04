@@ -1,41 +1,41 @@
 {% extends "base.html" %}
 {% block content %}
 {% for w in warnings %}
-<div class="flash flash-err">Konfiguration: {{ w }} – bitte das Secret neu eingeben.</div>
+<div class="flash flash-err">{{ _("Configuration: {w} – please re-enter the secret.", w=w) }}</div>
 {% endfor %}
 
 <section class="tiles">
   <div class="tile">
-    <div class="tile-label">Status</div>
+    <div class="tile-label">{{ _("Status") }}</div>
     <div class="tile-value" id="st-state">
-      {% if status.running %}<span class="badge running">Synchronisiert …</span>
-      {% elif status.enabled %}<span class="badge success">Aktiv</span>
-      {% else %}<span class="badge muted">Zeitplan aus</span>{% endif %}
+      {% if status.running %}<span class="badge running">{{ _("Syncing …") }}</span>
+      {% elif status.enabled %}<span class="badge success">{{ _("Active") }}</span>
+      {% else %}<span class="badge muted">{{ _("Schedule off") }}</span>{% endif %}
     </div>
-    <div class="tile-sub">{% if status.enabled %}alle {{ status.interval_minutes }} Minuten{% else %}nur manuelle Läufe{% endif %}</div>
+    <div class="tile-sub">{% if status.enabled %}{{ _("every {n} minutes", n=status.interval_minutes) }}{% else %}{{ _("manual runs only") }}{% endif %}</div>
   </div>
   <div class="tile">
-    <div class="tile-label">Nächster Lauf</div>
+    <div class="tile-label">{{ _("Next run") }}</div>
     <div class="tile-value" id="st-next">{{ status.next_run or "–" }}</div>
   </div>
   <div class="tile">
-    <div class="tile-label">Letzter Lauf</div>
+    <div class="tile-label">{{ _("Last run") }}</div>
     <div class="tile-value">
       {% if runs %}{% set r = runs[0] %}
-        <span class="badge {{ r.status }}">{{ STATUS_LABELS.get(r.status, r.status) }}</span>
+        <span class="badge {{ r.status }}">{{ _(STATUS_LABELS.get(r.status, r.status)) }}</span>
       {% else %}–{% endif %}
     </div>
     <div class="tile-sub">{% if runs %}{{ runs[0].started_at | dt }}{% endif %}</div>
   </div>
   {% if target == "csv" %}
   <div class="tile">
-    <div class="tile-label">3CX-Importdatei</div>
-    <div class="tile-value">{% if export %}{{ export.count }} Kontakte{% else %}–{% endif %}</div>
-    <div class="tile-sub">{% if export %}erzeugt {{ export.created_at | dt }}{% else %}noch nicht erzeugt{% endif %}</div>
+    <div class="tile-label">{{ _("3CX import file") }}</div>
+    <div class="tile-value">{% if export %}{{ _("{n} contacts", n=export.count) }}{% else %}–{% endif %}</div>
+    <div class="tile-sub">{% if export %}{{ _("created {when}", when=export.created_at|dt) }}{% else %}{{ _("not created yet") }}{% endif %}</div>
   </div>
   {% else %}
   <div class="tile">
-    <div class="tile-label">Verwaltete Kontakte in 3CX</div>
+    <div class="tile-label">{{ _("Managed contacts in 3CX") }}</div>
     <div class="tile-value" id="st-count">{{ status.managed_contacts }}</div>
   </div>
   {% endif %}
@@ -43,22 +43,21 @@
 
 {% if target == "csv" %}
 <section class="card">
-  <h2>Importdatei für 3CX</h2>
+  <h2>{{ _("Import file for 3CX") }}</h2>
   {% if export %}
   <p>
-    <a class="button primary-link" href="/export/3cx-telefonbuch.csv">⤓ 3cx-telefonbuch.csv herunterladen</a>
-    <span class="muted small">{{ export.count }} Kontakte · erzeugt {{ export.created_at | dt }}</span>
+    <a class="button primary-link" href="/export/3cx-telefonbuch.csv">⤓ {{ _("Download {file}", file="3cx-telefonbuch.csv") }}</a>
+    <span class="muted small">{{ _("{n} contacts", n=export.count) }} · {{ _("created {when}", when=export.created_at|dt) }}</span>
   </p>
   {% if export.parts %}
-  <p class="small">Zusätzlich in Teilen zu je {{ export.part_size or "" }} Kontakten (große Dateien können den 3CX-Import hängen lassen):
+  <p class="small">{{ _("Also split into parts of {n} contacts each (large files can make the 3CX import hang):", n=export.part_size or "") }}
     {% for p in export.parts %}<a href="/export/{{ p }}">{{ p }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
   {% endif %}
   {% for n in export.notes %}<div class="flash flash-warn small">{{ n }}</div>{% endfor %}
   {% else %}
-  <p class="muted">Noch keine Datei erzeugt – „Synchronisieren“ klicken.</p>
+  <p class="muted">{{ _("No file created yet – click “Synchronize”.") }}</p>
   {% endif %}
-  <p class="muted small">Import in 3CX: Admin-Konsole → <b>Kontakte / Telefonbuch</b> → <b>Importieren</b> → Datei auswählen
-    (Firmentelefonbuch oder Abteilung). Vorher die bisher importierten Kontakte löschen, sonst können doppelte Einträge entstehen.</p>
+  <p class="muted small">{{ _("Import into 3CX: Admin console → <b>Contacts / Phonebook</b> → <b>Import</b> → select the file (company phonebook or department). Delete the previously imported contacts first, otherwise duplicate entries may result.")|safe }}</p>
 </section>
 {% endif %}
 
@@ -66,35 +65,35 @@
   <form method="post" action="/sync/run" class="inline">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <button type="submit" class="primary" {% if status.running %}disabled{% endif %}
-            title="{% if target == 'csv' %}Liest SuperOffice, erzeugt die 3CX-Importdatei{% else %}Gleicht SuperOffice mit 3CX ab{% endif %}{% if exchange_enabled %} und gleicht den Exchange-Kontaktordner ab{% endif %}">Synchronisieren</button>
+            title="{% if target == 'csv' %}{% if exchange_enabled %}{{ _("Reads SuperOffice, creates the 3CX import file and syncs the Exchange contact folder") }}{% else %}{{ _("Reads SuperOffice and creates the 3CX import file") }}{% endif %}{% else %}{% if exchange_enabled %}{{ _("Syncs SuperOffice with 3CX and syncs the Exchange contact folder") }}{% else %}{{ _("Syncs SuperOffice with 3CX") }}{% endif %}{% endif %}">{{ _("Synchronize") }}</button>
   </form>
   <form method="post" action="/sync/run" class="inline">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="dry_run" value="1">
     <button type="submit" {% if status.running %}disabled{% endif %}
-            title="Liest alle Systeme und protokolliert, was geändert würde – ohne etwas zu ändern">Testlauf (ohne Änderungen)</button>
+            title="{{ _("Reads all systems and logs what would be changed – without changing anything") }}">{{ _("Dry run (no changes)") }}</button>
   </form>
   {% if source_mode != "file" %}
   <form method="post" action="/sync/run" class="inline">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="full" value="1">
     <button type="submit" {% if status.running %}disabled{% endif %}
-            title="Lädt alle Datensätze neu aus SuperOffice statt nur die Änderungen">Vollabgleich</button>
+            title="{{ _("Reloads all records from SuperOffice instead of only the changes") }}">{{ _("Full sync") }}</button>
   </form>
   {% endif %}
 </section>
 
 <section class="card">
-  <h2>Letzte Synchronisationen</h2>
+  <h2>{{ _("Recent syncs") }}</h2>
   {% if runs %}
   <div class="table-wrap">
   <table>
     <thead>
       <tr>
-        <th>#</th><th>Start</th><th>Dauer</th><th>Auslöser</th><th>Status</th>
-        <th class="num">Quelle</th><th class="num">Neu</th><th class="num">Geändert</th>
-        <th class="num">Gelöscht</th><th class="num">Unverändert</th><th class="num">Übersprungen</th>
-        <th class="num">Fehler</th><th>Meldung</th>
+        <th>#</th><th>{{ _("Start") }}</th><th>{{ _("Duration") }}</th><th>{{ _("Trigger") }}</th><th>{{ _("Status") }}</th>
+        <th class="num">{{ _("Source") }}</th><th class="num">{{ _("New") }}</th><th class="num">{{ _("Changed") }}</th>
+        <th class="num">{{ _("Deleted") }}</th><th class="num">{{ _("Unchanged") }}</th><th class="num">{{ _("Skipped") }}</th>
+        <th class="num">{{ _("Error") }}</th><th>{{ _("Message") }}</th>
       </tr>
     </thead>
     <tbody>
@@ -103,8 +102,8 @@
         <td><a href="/runs/{{ r.id }}">{{ r.id }}</a></td>
         <td class="nowrap">{{ r.started_at | dt }}</td>
         <td class="nowrap">{% if r.finished_at %}{{ duration(r) }}{% else %}…{% endif %}</td>
-        <td>{{ TRIGGER_LABELS.get(r.trigger, r.trigger) }}</td>
-        <td><span class="badge {{ r.status }}">{{ STATUS_LABELS.get(r.status, r.status) }}</span></td>
+        <td>{{ _(TRIGGER_LABELS.get(r.trigger, r.trigger)) }}</td>
+        <td><span class="badge {{ r.status }}">{{ _(STATUS_LABELS.get(r.status, r.status)) }}</span></td>
         <td class="num">{{ r.source_count }}</td>
         <td class="num">{{ r.created }}</td>
         <td class="num">{{ r.updated }}</td>
@@ -112,14 +111,14 @@
         <td class="num">{{ r.unchanged }}</td>
         <td class="num">{{ r.skipped }}</td>
         <td class="num {% if r.errors %}err{% endif %}">{{ r.errors }}</td>
-        <td class="msg">{{ r.message }}</td>
+        <td class="msg">{{ _(r.message) if r.message else "" }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
   </div>
   {% else %}
-  <p class="muted">Noch keine Synchronisation durchgeführt.</p>
+  <p class="muted">{{ _("No sync performed yet.") }}</p>
   {% endif %}
 </section>
 {% endblock %}

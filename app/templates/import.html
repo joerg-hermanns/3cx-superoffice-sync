@@ -1,39 +1,37 @@
 {% extends "base.html" %}
-{% block title %}Datei-Import – SuperOffice → 3CX{% endblock %}
+{% block title %}{{ _("File import") }} – SuperOffice → 3CX{% endblock %}
 {% block content %}
 <section class="card">
-  <h2>Export aus SuperOffice hochladen</h2>
+  <h2>{{ _("Upload export from SuperOffice") }}</h2>
   {% if cfg.superoffice.source_mode != "file" %}
-  <div class="flash flash-warn">Aktuelle Datenquelle ist die SuperOffice-API. Beim Hochladen kann auf „Datei“ umgestellt werden.</div>
+  <div class="flash flash-warn">{{ _("The current data source is the SuperOffice API. You can switch to “File” when uploading.") }}</div>
   {% endif %}
   <p class="muted small">
-    In SuperOffice die Selektion öffnen, die gewünschten Spalten einblenden (Vorname, Nachname, Firma, Telefon, Mobil, E-Mail …,
-    wenn möglich auch die <b>Personen-ID</b>) und die Liste nach Excel exportieren. Unterstützt werden <b>.xlsx</b> und <b>.csv</b>
-    (Trennzeichen ; oder , – UTF-8 oder Windows-1252).
+    {{ _("In SuperOffice, open the selection, show the desired columns (first name, last name, company, phone, mobile, email …, if possible also the <b>person ID</b>) and export the list to Excel. Supported formats are <b>.xlsx</b> and <b>.csv</b> (separator ; or , – UTF-8 or Windows-1252).")|safe }}
   </p>
   <form method="post" action="/import" enctype="multipart/form-data" class="upload">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="file" name="file" accept=".xlsx,.csv,.txt" required>
-    <label class="check"><input type="checkbox" name="use_as_source" checked> Datei als Datenquelle verwenden</label>
+    <label class="check"><input type="checkbox" name="use_as_source" checked> {{ _("Use file as data source") }}</label>
     <label class="check"><input type="checkbox" name="suggest_mapping" {% if not has_file %}checked{% endif %}>
-      Feldzuordnung automatisch aus den Spaltenüberschriften vorschlagen (überschreibt die bisherige Zuordnung)</label>
-    <label class="check"><input type="checkbox" name="sync_now"> Nach dem Hochladen sofort synchronisieren</label>
-    <div><button type="submit" class="primary">Hochladen</button></div>
+      {{ _("Suggest field mapping automatically from the column headers (overwrites the current mapping)") }}</label>
+    <label class="check"><input type="checkbox" name="sync_now"> {{ _("Sync immediately after uploading") }}</label>
+    <div><button type="submit" class="primary">{{ _("Upload") }}</button></div>
   </form>
 </section>
 
 <section class="card">
-  <h2>Aktuelle Importdatei</h2>
+  <h2>{{ _("Current import file") }}</h2>
   {% if error %}<div class="flash flash-err">{{ error }}</div>{% endif %}
   {% if has_file %}
   <dl class="facts">
-    <dt>Datei</dt><dd>{{ cfg.file.filename }}</dd>
-    <dt>Hochgeladen</dt><dd>{{ cfg.file.uploaded_at | dt }}</dd>
-    <dt>Datensätze</dt><dd>{{ total }}</dd>
-    <dt>Schlüsselspalte</dt><dd>{% if cfg.file.key_column %}<code>{{ cfg.file.key_column }}</code>{% else %}keine – Erkennung über Vorname/Nachname/Firma/E-Mail{% endif %}</dd>
-    <dt>Spalten</dt><dd class="mono small">{{ headers | join(", ") }}</dd>
+    <dt>{{ _("File") }}</dt><dd>{{ cfg.file.filename }}</dd>
+    <dt>{{ _("Uploaded") }}</dt><dd>{{ cfg.file.uploaded_at | dt }}</dd>
+    <dt>{{ _("Records") }}</dt><dd>{{ total }}</dd>
+    <dt>{{ _("Key column") }}</dt><dd>{% if cfg.file.key_column %}<code>{{ cfg.file.key_column }}</code>{% else %}{{ _("none – matching by first name/last name/company/email") }}{% endif %}</dd>
+    <dt>{{ _("Columns") }}</dt><dd class="mono small">{{ headers | join(", ") }}</dd>
   </dl>
-  <h3>Vorschau: so wird es in 3CX angelegt (erste {{ preview | length }} Zeilen)</h3>
+  <h3>{{ _("Preview: how it will be created in 3CX (first {n} rows)", n=preview|length) }}</h3>
   <div class="table-wrap">
     <table>
       <thead><tr>{% for f in preview_fields %}<th>{{ f }}</th>{% endfor %}</tr></thead>
@@ -44,8 +42,8 @@
       </tbody>
     </table>
   </div>
-  <p class="small"><a href="/config#zuordnung">Feldzuordnung bearbeiten →</a></p>
-  <h3>Rohdaten</h3>
+  <p class="small"><a href="/config#zuordnung">{{ _("Edit field mapping") }} →</a></p>
+  <h3>{{ _("Raw data") }}</h3>
   <div class="table-wrap">
     <table>
       <thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
@@ -57,7 +55,7 @@
     </table>
   </div>
   {% else %}
-  <p class="muted">Noch keine Datei hochgeladen.</p>
+  <p class="muted">{{ _("No file uploaded yet.") }}</p>
   {% endif %}
 </section>
 {% endblock %}

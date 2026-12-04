@@ -1,42 +1,37 @@
 {% extends "base.html" %}
-{% block title %}Zugriff – SuperOffice → 3CX{% endblock %}
+{% block title %}{{ _("Access") }} – SuperOffice → 3CX{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>Zugriff</h1>
+  <h1>{{ _("Access") }}</h1>
   <form method="post" action="/access/refresh" class="inline">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <button type="submit" title="Alle DNS-Namen jetzt neu auflösen">↻ DNS-Namen auflösen</button>
+    <button type="submit" title="{{ _("Resolve all DNS names again now") }}">↻ {{ _("Resolve DNS names") }}</button>
   </form>
 </div>
-<p class="muted">Das Webinterface kann nur von den hier eingetragenen Adressen benutzt werden – alle anderen erhalten
-  „Zugriff verweigert“, noch vor der Anmeldeseite. Erlaubt sind IP-Adressen, Netze (z. B. <code>192.168.10.0/24</code>)
-  und <b>DNS-Namen</b> (z. B. <code>home.dyndns.org</code>). DNS-Namen werden alle {{ refresh }} Sekunden aufgelöst und
-  sofort, wenn sich eine unbekannte Adresse meldet – dynamische Adressen funktionieren also.</p>
+<p class="muted">{{ _("The web interface can only be used from the addresses listed here – all others get “Access denied”, even before the sign-in page. Allowed are IP addresses, networks (e.g. <code>192.168.10.0/24</code>) and <b>DNS names</b> (e.g. <code>home.dyndns.org</code>). DNS names are resolved every {n} seconds and immediately when an unknown address connects – so dynamic addresses work.", n=refresh|e)|safe }}</p>
 
 {% if problems %}
-<div class="flash flash-err"><b>Nicht gespeichert:</b>
+<div class="flash flash-err"><b>{{ _("Not saved:") }}</b>
   <ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
 {% endif %}
 {% if file_problems %}
-<div class="flash flash-warn"><b>Zeilen in der Datei, die ignoriert werden:</b>
+<div class="flash flash-warn"><b>{{ _("Lines in the file that are ignored:") }}</b>
   <ul>{% for p in file_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
 {% endif %}
 
 <section class="card">
   <dl class="facts">
-    <dt>Status</dt>
-    <dd>{% if active %}<span class="badge success">aktiv</span>{% else %}<span class="badge muted">aus – keine Einschränkung</span>{% endif %}</dd>
-    <dt>Ihre Adresse</dt>
+    <dt>{{ _("Status") }}</dt>
+    <dd>{% if active %}<span class="badge success">{{ _("active") }}</span>{% else %}<span class="badge muted">{{ _("off – no restriction") }}</span>{% endif %}</dd>
+    <dt>{{ _("Your address") }}</dt>
     <dd><code>{{ my_ip }}</code>
-      {% if not active %}<span class="muted small">– erlaubt (Liste nicht aktiv)</span>
-      {% elif my_ok %}<span class="badge success">erlaubt</span> <span class="muted small">über {{ my_entry }}</span>
-      {% else %}<span class="badge error">nicht in der Liste</span>{% endif %}
-      <div class="muted small">Hinter einem Reverse Proxy ist das die Adresse aus dessen X-Forwarded-For-Header. Steht hier die
-        Adresse des Proxys, siehe „Client-IP hinter dem Proxy“ in der README.</div></dd>
-    <dt>Datei</dt>
-    <dd><code>{{ path }}</code> <span class="muted small">(auf dem Server: <code>./data/access.txt</code>)</span>
-      <div class="muted small">Lässt sich auch mit einem Texteditor bearbeiten, sogar bei gestopptem Container – der Weg
-        zurück, falls Sie sich ausgesperrt haben. Änderungen gelten nach wenigen Sekunden.</div></dd>
+      {% if not active %}<span class="muted small">– {{ _("allowed (list not active)") }}</span>
+      {% elif my_ok %}<span class="badge success">{{ _("allowed") }}</span> <span class="muted small">{{ _("via {entry}", entry=my_entry) }}</span>
+      {% else %}<span class="badge error">{{ _("not in the list") }}</span>{% endif %}
+      <div class="muted small">{{ _("Behind a reverse proxy, this is the address from its X-Forwarded-For header. If the proxy's address is shown here, see “Client-IP hinter dem Proxy” (client IP behind the proxy) in the README.") }}</div></dd>
+    <dt>{{ _("File") }}</dt>
+    <dd><code>{{ path }}</code> <span class="muted small">({{ _("on the server:") }} <code>./data/access.txt</code>)</span>
+      <div class="muted small">{{ _("Can also be edited with a text editor, even while the container is stopped – the way back in if you have locked yourself out. Changes take effect after a few seconds.") }}</div></dd>
   </dl>
 </section>
 
@@ -44,37 +39,35 @@
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <section class="card">
     <label class="check"><input type="checkbox" name="enabled" {% if enabled %}checked{% endif %}>
-      Zugriff auf die folgenden Adressen beschränken</label>
+      {{ _("Restrict access to the following addresses") }}</label>
     <table class="mapping access-table">
-      <thead><tr><th>IP-Adresse, Netz oder DNS-Name</th><th>Notiz</th><th>Löst derzeit auf zu</th><th></th></tr></thead>
+      <thead><tr><th>{{ _("IP address, network or DNS name") }}</th><th>{{ _("Note") }}</th><th>{{ _("Currently resolves to") }}</th><th></th></tr></thead>
       <tbody id="acc-rows">
         {% for r in rows %}
         <tr>
-          <td><input type="text" name="acc_value" value="{{ r.value }}" placeholder="192.168.10.0/24 oder home.dyndns.org"></td>
-          <td><input type="text" name="acc_note" value="{{ r.note }}" placeholder="z. B. Büro"></td>
+          <td><input type="text" name="acc_value" value="{{ r.value }}" placeholder="{{ _("192.168.10.0/24 or home.dyndns.org") }}"></td>
+          <td><input type="text" name="acc_note" value="{{ r.note }}" placeholder="{{ _("e.g. Office") }}"></td>
           <td class="small">
             {% if r.dns %}
               {% if r.ips %}{{ r.ips | join(", ") }}{% else %}<span class="err">–</span>{% endif %}
-              {% if r.error %}<br><span class="err">{{ "Auflösung fehlgeschlagen – letzte Adressen behalten" if r.ips else "nicht auflösbar" }}: {{ r.error }}</span>{% endif %}
-              {% if r.age is not none %}<br><span class="muted">vor {{ r.age | int }} s aufgelöst</span>{% endif %}
+              {% if r.error %}<br><span class="err">{{ _("Resolution failed – keeping last addresses") if r.ips else _("cannot be resolved") }}: {{ r.error }}</span>{% endif %}
+              {% if r.age is not none %}<br><span class="muted">{{ _("resolved {n} s ago", n=r.age|int) }}</span>{% endif %}
             {% else %}<span class="muted">–</span>{% endif %}
           </td>
-          <td><button type="button" class="link danger" data-acc-remove title="Entfernen">entfernen</button></td>
+          <td><button type="button" class="link danger" data-acc-remove title="{{ _("Remove") }}">{{ _("remove") }}</button></td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
     <div class="actions">
-      <button type="button" data-acc-add>+ Eintrag</button>
-      <button type="button" data-acc-add="{{ my_ip }}" data-note="meine Adresse">+ Meine Adresse ({{ my_ip }})</button>
+      <button type="button" data-acc-add>+ {{ _("Entry") }}</button>
+      <button type="button" data-acc-add="{{ my_ip }}" data-note="{{ _("my address") }}">+ {{ _("My address ({ip})", ip=my_ip) }}</button>
     </div>
-    <p class="muted small">Beim Speichern wird geprüft, ob Ihre aktuelle Adresse weiterhin erlaubt ist – über das
-      Webinterface können Sie sich also nicht aussperren. Leere Liste oder ausgeschalteter Schalter = keine Einschränkung.
-      Der Healthcheck <code>/healthz</code> ist immer erreichbar.</p>
+    <p class="muted small">{{ _("When saving, the app checks that your current address is still allowed – so you cannot lock yourself out via the web interface. Empty list or switch turned off = no restriction. The health check <code>/healthz</code> is always reachable.")|safe }}</p>
   </section>
   <div class="actions">
-    <a class="button" href="/access">Abbrechen</a>
-    <button type="submit" class="primary">Speichern</button>
+    <a class="button" href="/access">{{ _("Cancel") }}</a>
+    <button type="submit" class="primary">{{ _("Save") }}</button>
   </div>
 </form>
 {% endblock %}
@@ -87,10 +80,10 @@
     const t = ev.target;
     if (t.matches("[data-acc-add]")) {
       rows.insertAdjacentHTML("beforeend", `<tr>
-        <td><input type="text" name="acc_value" value="${esc(t.dataset.accAdd || "")}" placeholder="192.168.10.0/24 oder home.dyndns.org"></td>
-        <td><input type="text" name="acc_note" value="${esc(t.dataset.note || "")}" placeholder="z. B. Büro"></td>
-        <td class="small muted">neu</td>
-        <td><button type="button" class="link danger" data-acc-remove title="Entfernen">entfernen</button></td></tr>`);
+        <td><input type="text" name="acc_value" value="${esc(t.dataset.accAdd || "")}" placeholder="${esc(tr("192.168.10.0/24 or home.dyndns.org"))}"></td>
+        <td><input type="text" name="acc_note" value="${esc(t.dataset.note || "")}" placeholder="${esc(tr("e.g. Office"))}"></td>
+        <td class="small muted">${esc(tr("new"))}</td>
+        <td><button type="button" class="link danger" data-acc-remove title="${esc(tr("Remove"))}">${esc(tr("remove"))}</button></td></tr>`);
       if (!t.dataset.accAdd) rows.lastElementChild.querySelector("input").focus();
     } else if (t.matches("[data-acc-remove]")) {
       t.closest("tr").remove();

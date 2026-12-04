@@ -11,6 +11,7 @@ from typing import Any
 
 from . import db
 from .config import update_secret
+from .i18n import t
 from .exchange import ExchangeClient, ExchangeError, graph_hash, to_graph, with_marker
 from .export3cx import PART_SIZE, write_export
 from .importfile import ImportError_, current_file, read_rows
@@ -135,7 +136,7 @@ class RunLogger:
         if len(self.lines) < MAX_LOG_LINES:
             self.lines.append(f"{stamp} {level:<5} {msg}")
         elif len(self.lines) == MAX_LOG_LINES:
-            self.lines.append(f"{stamp} WARN  Log gekürzt – weitere Einträge werden verworfen")
+            self.lines.append(f"{stamp} WARN  " + t("Log truncated – further entries are discarded"))
         if time.time() - self._last_flush > 2:
             self.flush()
 
@@ -164,7 +165,7 @@ def _detail(log: RunLogger, n: int, msg: str) -> None:
     if n <= MAX_DETAIL_LINES:
         log.info(msg)
     elif n == MAX_DETAIL_LINES + 1:
-        log.info(f"… weitere Einzelmeldungen werden nicht protokolliert (mehr als {MAX_DETAIL_LINES})")
+        log.info(t("… further individual messages are not logged (more than {n})", n=MAX_DETAIL_LINES))
 
 
 def composite_key(data: dict[str, str]) -> str:
@@ -199,7 +200,7 @@ async def _fetch_changes(so: SuperOfficeClient, so_cfg: dict[str, Any], key_col:
     Datensätze, deren Person oder Firma seit dem letzten Abruf geändert wurde."""
     cols = [c.strip() for c in so_cfg.get("updated_columns") or [] if c.strip()]
     if not cols or any(not re.fullmatch(r"[A-Za-z0-9_/.]+", c) for c in cols):
-        raise _NeedFull("keine gültigen Änderungsdatum-Spalten konfiguriert")
+        raise _NeedFull(t("no valid modification-date columns configured"))
     snapshot = db.get_source_rows()
     # Die Änderungszeitpunkte haben keine Zeitzone, und "after" arbeitet bei diesen Spalten (Typ date) laut
     # SuperOffice-Doku tageweise -> mit Puffer ab dem Vortag des letzten Abrufs laden (lieber etwas mehr)
@@ -217,7 +218,7 @@ async def _fetch_changes(so: SuperOfficeClient, so_cfg: dict[str, Any], key_col:
 
     missing = [k for k in keys if k not in snapshot and k not in changed]
     if missing:
-        raise _NeedFull(f"{len(missing)} neue Mitglieder ohne Änderung seit {day}")
+        raise _NeedFull(t("{n} new members without changes since {day}", n=len(missing), day=day))
 
     # Inhaltlicher Vergleich mit dem gespeicherten Stand: wegen des Puffers beim Filter kommen
     # auch Datensätze zurück, die schon beim letzten Lauf übernommen wurden
@@ -231,14 +232,13 @@ async def _fetch_changes(so: SuperOfficeClient, so_cfg: dict[str, Any], key_col:
         cutoff = date.fromisoformat(day)
         stale = sum(1 for r in loaded if _not_changed_since(r, cols, cutoff))
         if stale:
-            log.warn(f"SuperOffice hat den Änderungsfilter nicht (vollständig) angewendet: {stale} von "
-                     f"{len(loaded)} gelieferten Datensätzen wurden vor dem {day} zuletzt geändert. "
-                     "Der Abgleich ist trotzdem korrekt, spart aber keine Daten.")
-        log.info(f"Änderungsabruf: {len(keys)} Mitglieder – {len(new)} neu, {len(upd)} geändert, "
-                 f"{removed} nicht mehr enthalten ({len(loaded)} Datensätze mit Änderungsdatum nach dem "
-                 f"{day} geladen, übrige aus dem gespeicherten Stand)")
+            log.warn(t("SuperOffice did not (fully) apply the change filter: {stale} of {total} returned records were last modified before {day}. The sync is still correct but saves no data.",
+                       stale=stale, total=len(loaded), day=day))
+        log.info(t("Incremental fetch: {members} members – {new} new, {changed} changed, {removed} no longer included ({loaded} records modified after {day} loaded, the rest from the stored snapshot)",
+                   members=len(keys), new=len(new), changed=len(upd), removed=removed, loaded=len(loaded),
+                   day=day))
         for k in upd[:MAX_DETAIL_LINES]:
-            log.info(f"Geändert in SuperOffice: {key_col} {k}")
+            log.info(t("Changed in SuperOffice: {column} {key}", column=key_col, key=k))
     return [changed.get(k) or snapshot[k] for k in keys]
 
 
@@ -280,16 +280,16 @@ async def load_source(cfg: dict[str, Any], log: RunLogger | None = None,
     if mode == "file":
         path = current_file()
         if not path:
-            raise ImportError_("Es wurde noch keine Importdatei hochgeladen")
+            raise ImportError_(t("No import file has been uploaded yet"))
         _, rows = await asyncio.to_thread(read_rows, path)
-        desc = f"Importdatei „{cfg['file'].get('filename') or path.name}“"
+        desc = t("import file “{name}”", name=cfg['file'].get('filename') or path.name)
         return rows[:max_rows] if max_rows else rows, (cfg["file"].get("key_column") or "").strip(), desc
     so = SuperOfficeClient(
-        so_cfg, on_new_refresh_token=lambda t: update_secret("superoffice", "refresh_token", t)
+        so_cfg, on_new_refresh_token=lambda tok: update_secret("superoffice", "refresh_token", tok)
     )
     key_col = (so_cfg.get("key_column") or "personId").strip()
-    desc = (f"SuperOffice-Selektion {so_cfg.get('selection_id')}" if mode == "selection"
-            else f"SuperOffice-Archiv {so_cfg.get('archive_provider')}")
+    desc = (t("SuperOffice selection {id}", id=so_cfg.get('selection_id')) if mode == "selection"
+            else t("SuperOffice archive {provider}", provider=so_cfg.get('archive_provider')))
     if max_rows:  # Verbindungstest
         return await so.fetch_rows(max_rows=max_rows), key_col, desc
 
@@ -300,31 +300,31 @@ async def load_source(cfg: dict[str, Any], log: RunLogger | None = None,
     max_age = timedelta(hours=max(1, int(sync_cfg.get("full_sync_hours") or 24)))
     reason = ""
     if full:
-        reason = "manuell angefordert"
+        reason = t("requested manually")
     elif not sync_cfg.get("incremental", True):
-        reason = "Änderungsabruf ist deaktiviert"
+        reason = t("incremental fetch is disabled")
     elif db.get_state("source_fingerprint") != fingerprint or not last_full or not last_source:
-        reason = "noch kein gültiger gespeicherter Stand"
+        reason = t("no valid stored snapshot yet")
     elif started - last_full >= max_age:
-        reason = f"letzter Vollabruf älter als {max_age.total_seconds() / 3600:.0f} h"
+        reason = t("last full fetch older than {hours:.0f} h", hours=max_age.total_seconds() / 3600)
 
     if not reason:
         if log:
-            log.info(f"Lese Änderungen aus {desc} …")
+            log.info(t("Reading changes from {desc} …", desc=desc))
         try:
             rows = await _fetch_changes(so, so_cfg, key_col, last_source, log)
             if persist:
                 db.replace_source_rows(_by_key(rows, key_col), last_source_at=started.isoformat())
-            return rows, key_col, f"{desc} (Änderungsabruf)"
+            return rows, key_col, t("{desc} (incremental fetch)", desc=desc)
         except _NeedFull as exc:
             reason = str(exc)
         except SuperOfficeError as exc:
-            reason = f"Änderungsabruf fehlgeschlagen: {exc}"
+            reason = t("Incremental fetch failed: {exc}", exc=exc)
             if log:
                 log.warn(reason)
 
     if log:
-        log.info(f"Lese alle Daten aus {desc} (Vollabruf: {reason}) …")
+        log.info(t("Reading all data from {desc} (full fetch: {reason}) …", desc=desc, reason=reason))
     rows = await so.fetch_rows()
     if persist:
         db.replace_source_rows(_by_key(rows, key_col), source_fingerprint=fingerprint,
@@ -348,18 +348,19 @@ async def run_sync(cfg: dict[str, Any], log: RunLogger, dry_run: bool = False,
     sync_cfg = cfg["sync"]
     mapping = [m for m in cfg.get("mapping", []) if (m.get("field") or "").strip()]
     if not mapping:
-        raise ValueError("Keine Feldzuordnung konfiguriert")
-    prefix = "[Testlauf] " if dry_run else ""
+        raise ValueError(t("No field mapping configured"))
+    prefix = t("[Dry run] ") if dry_run else ""
     if dry_run:
-        log.info("Testlauf: es werden keine Änderungen in 3CX" + (" und Exchange" if cfg.get("exchange", {}).get("enabled") else "")
-                 + " vorgenommen")
+        log.info(t("Dry run: no changes will be made in 3CX and Exchange")
+                 if cfg.get("exchange", {}).get("enabled")
+                 else t("Dry run: no changes will be made in 3CX"))
 
     # 1. Quelle lesen
     rows, key_col, desc = await load_source(cfg, log, full=full, persist=not dry_run)
     s["source_count"] = len(rows)
-    log.info(f"{len(rows)} Datensätze gelesen ({desc})")
+    log.info(t("{n} records read ({desc})", n=len(rows), desc=desc))
     if not key_col:
-        log.info("Keine Schlüsselspalte – Kontakte werden über Vorname/Nachname/Firma/E-Mail erkannt")
+        log.info(t("No key column – contacts are matched by first name/last name/company/email"))
 
     # 2. Zielkontakte aufbauen
     contacts: dict[str, dict[str, str]] = {}
@@ -369,23 +370,25 @@ async def run_sync(cfg: dict[str, Any], log: RunLogger, dry_run: bool = False,
         key = get_column(row, key_col) if key_col else composite_key(data)
         if not key:
             s["skipped"] += 1
-            log.warn(f"Datensatz ohne Schlüssel '{key_col}' übersprungen")
+            log.warn(t("Record without key '{column}' skipped", column=key_col))
             continue
         if not any(data.get(f) for f in NAME_FIELDS):
             s["skipped"] += 1
-            log.warn(f"{key}: weder Name noch Firma – übersprungen")
+            log.warn(t("{key}: neither name nor company – skipped", key=key))
             continue
         if sync_cfg.get("skip_without_number", True) and not any(data.get(f) for f in PHONE_FIELDS):
             s["skipped"] += 1
             raw = [f"{m['field']}=„{v}“" for m in mapping if m.get("field") in PHONE_FIELDS
                    and (v := render(m.get("template", ""), row))]
-            _detail(log, s["skipped"], f"Übersprungen (keine gültige Rufnummer): {display_name(data)}"
-                    + (f" – Quelle: {', '.join(raw)}" if raw else ""))
+            _detail(log, s["skipped"],
+                    t("Skipped (no valid phone number): {name} – source: {source}",
+                      name=display_name(data), source=", ".join(raw)) if raw
+                    else t("Skipped (no valid phone number): {name}", name=display_name(data)))
             continue
         if key in contacts:
-            log.warn(f"{key}: doppelt in der Quelle – letzter Eintrag gewinnt")
+            log.warn(t("{key}: duplicate in source – last entry wins", key=key))
         contacts[key] = data
-    log.info(f"{len(contacts)} Kontakte zu synchronisieren, {s['skipped']} übersprungen")
+    log.info(t("{n} contacts to sync, {skipped} skipped", n=len(contacts), skipped=s['skipped']))
 
     status, message = await _sync_threecx(cfg, log, contacts, dry_run, prefix)
     if cfg.get("exchange", {}).get("enabled"):
@@ -415,26 +418,28 @@ async def _sync_threecx(cfg: dict[str, Any], log: RunLogger, contacts: dict[str,
             for k, h in hashes.items():
                 if k not in prev:
                     s["created"] += 1
-                    _detail(log, s["created"], f"{prefix}Neu: {display_name(contacts[k])}")
+                    _detail(log, s["created"], prefix + t("New: {name}", name=display_name(contacts[k])))
                 elif prev[k] != h:
                     s["updated"] += 1
-                    _detail(log, s["updated"], f"{prefix}Geändert: {display_name(contacts[k])}")
+                    _detail(log, s["updated"], prefix + t("Changed: {name}", name=display_name(contacts[k])))
                 else:
                     s["unchanged"] += 1
             s["deleted"] = sum(1 for k in prev if k not in hashes)
-        diff = (f"neu {s['created']}, geändert {s['updated']}, entfernt {s['deleted']}, unverändert {s['unchanged']}"
-                if have_base else "Ausgangsstand für den Vergleich mit späteren Läufen gespeichert")
+        diff = (t("new {created}, changed {updated}, removed {deleted}, unchanged {unchanged}",
+                  created=s['created'], updated=s['updated'], deleted=s['deleted'], unchanged=s['unchanged'])
+                if have_base else t("baseline saved for comparison with later runs"))
         if dry_run:
-            log.info(f"[Testlauf] Es würde eine 3CX-Importdatei mit {len(contacts)} Kontakten erzeugt ({diff})")
-            return "success", f"[Testlauf] Importdatei mit {len(contacts)} Kontakten ({diff})"
+            log.info(prefix + t("A 3CX import file with {n} contacts would be created ({diff})",
+                                n=len(contacts), diff=diff))
+            return "success", prefix + t("Import file with {n} contacts ({diff})", n=len(contacts), diff=diff)
         part_size = int(sync_cfg.get("csv_part_size") or PART_SIZE) if sync_cfg.get("csv_split", True) else None
         info = await asyncio.to_thread(write_export, list(contacts.values()), part_size)
         db.replace_export_hashes(hashes)
         for note in info["notes"]:
             log.warn(note)
-        msg = f"3CX-Importdatei erzeugt: {info['count']} Kontakte ({diff})"
+        msg = t("3CX import file created: {n} contacts ({diff})", n=info['count'], diff=diff)
         if info["parts"]:
-            msg += f", zusätzlich in {len(info['parts'])} Teildateien à {part_size}"
+            msg += t(", additionally in {parts} part files of {size} each", parts=len(info['parts']), size=part_size)
         log.info(msg)
         return ("warning" if info["notes"] else "success"), msg
 
@@ -442,7 +447,8 @@ async def _sync_threecx(cfg: dict[str, Any], log: RunLogger, contacts: dict[str,
     mapped = db.get_mappings()
     async with ThreeCXClient(cfg["threecx"]) as tcx:
         existing = await tcx.list_contact_ids()
-        log.info(f"3CX: {len(existing)} Kontakte im Firmen-Telefonbuch, {len(mapped)} davon von dieser App verwaltet")
+        log.info(t("3CX: {n} contacts in the company phonebook, {managed} of them managed by this app",
+                   n=len(existing), managed=len(mapped)))
 
         for key, data in contacts.items():
             h = contact_hash(data)
@@ -459,17 +465,17 @@ async def _sync_threecx(cfg: dict[str, Any], log: RunLogger, contacts: dict[str,
                             new_id = await tcx.create_contact({k: v for k, v in data.items() if v})
                             db.upsert_mapping(key, new_id, h, name)
                             s["created"] += 1
-                            log.info(f"Neu angelegt (war in 3CX gelöscht): {name}")
+                            log.info(t("Created (had been deleted in 3CX): {name}", name=name))
                             continue
                         db.upsert_mapping(key, m["tcx_id"], h, name)
                     s["updated"] += 1
-                    log.info(f"{prefix}Aktualisiert: {name}")
+                    log.info(prefix + t("Updated: {name}", name=name))
                 else:
                     if not dry_run:
                         new_id = await tcx.create_contact({k: v for k, v in data.items() if v})
                         db.upsert_mapping(key, new_id, h, name)
                     s["created"] += 1
-                    log.info(f"{prefix}Neu angelegt: {name}")
+                    log.info(prefix + t("Created: {name}", name=name))
             except ThreeCXError as exc:
                 s["errors"] += 1
                 log.error(f"{name}: {exc}")
@@ -478,14 +484,14 @@ async def _sync_threecx(cfg: dict[str, Any], log: RunLogger, contacts: dict[str,
         removed = [k for k in mapped if k not in contacts]
         status, message = "success", ""
         if removed and not sync_cfg.get("delete_removed", True):
-            log.info(f"{len(removed)} Kontakte nicht mehr in der Quelle – Löschen ist deaktiviert")
+            log.info(t("{n} contacts no longer in the source – deletion is disabled", n=len(removed)))
         elif removed:
             limit = int(sync_cfg.get("max_delete_percent", 30))
             pct = len(removed) * 100 / max(1, len(mapped))
             if len(mapped) >= 10 and pct > limit:
                 status = "warning"
-                message = (f"Löschen übersprungen: {len(removed)} von {len(mapped)} Kontakten "
-                           f"({pct:.0f} %) würden gelöscht, Grenze {limit} %")
+                message = t("Deletion skipped: {n} of {total} contacts ({pct:.0f} %) would be deleted, limit {limit} %",
+                            n=len(removed), total=len(mapped), pct=pct, limit=limit)
                 log.warn(message)
             else:
                 for key in removed:
@@ -496,16 +502,17 @@ async def _sync_threecx(cfg: dict[str, Any], log: RunLogger, contacts: dict[str,
                                 await tcx.delete_contact(tcx_id)
                             db.delete_mapping(key)
                         s["deleted"] += 1
-                        log.info(f"{prefix}Gelöscht: SuperOffice-Schlüssel {key} (3CX-Id {tcx_id})")
+                        log.info(prefix + t("Deleted: SuperOffice key {key} (3CX ID {id})", key=key, id=tcx_id))
                     except ThreeCXError as exc:
                         s["errors"] += 1
-                        log.error(f"Löschen {key}: {exc}")
+                        log.error(t("Delete {key}: {exc}", key=key, exc=exc))
 
     if s["errors"]:
         status = "warning"
-        message = message or f"{s['errors']} Fehler bei der Übertragung"
-    summary = (f"{prefix}Neu {s['created']}, geändert {s['updated']}, gelöscht {s['deleted']}, "
-               f"unverändert {s['unchanged']}, übersprungen {s['skipped']}, Fehler {s['errors']}")
+        message = message or t("{n} errors during transfer", n=s['errors'])
+    summary = prefix + t("New {created}, changed {updated}, deleted {deleted}, unchanged {unchanged}, skipped {skipped}, errors {errors}",
+                         created=s['created'], updated=s['updated'], deleted=s['deleted'],
+                         unchanged=s['unchanged'], skipped=s['skipped'], errors=s['errors'])
     log.info(summary)
     return status, message or summary
 
@@ -517,7 +524,7 @@ async def sync_exchange(cfg: dict[str, Any], log: RunLogger, contacts: dict[str,
                         dry_run: bool = False) -> tuple[str, str]:
     """Gleicht die Kontakte mit dem Kontaktordner der Shared-Mailbox ab. Liefert (status, kurzmeldung)."""
     ex_cfg, sync_cfg = cfg["exchange"], cfg["sync"]
-    prefix = "[Testlauf] " if dry_run else ""
+    prefix = t("[Dry run] ") if dry_run else ""
     st = {"created": 0, "updated": 0, "deleted": 0, "unchanged": 0, "errors": 0}
     try:
         async with ExchangeClient(ex_cfg) as ex:
@@ -525,7 +532,8 @@ async def sync_exchange(cfg: dict[str, Any], log: RunLogger, contacts: dict[str,
             found = await ex.ensure_folder(create=not dry_run)
             existing = await ex.list_contacts() if found else []
             if not found:
-                log.info(f"{prefix}Exchange: {where} existiert noch nicht und wird beim ersten echten Lauf angelegt")
+                log.info(prefix + t("Exchange: {where} does not exist yet and will be created on the first real run",
+                                    where=where))
             managed: dict[str, dict[str, Any]] = {}
             dupes: list[dict[str, Any]] = []
             for item in existing:  # Kontakte ohne eigenen Schlüssel (von Hand angelegt) bleiben unberührt
@@ -535,8 +543,8 @@ async def sync_exchange(cfg: dict[str, Any], log: RunLogger, contacts: dict[str,
                     dupes.append(item)
                 else:
                     managed[item["key"]] = item
-            log.info(f"Exchange {ex.mailbox}, {where}: {len(existing)} Kontakte, "
-                     f"{len(managed)} davon von dieser App verwaltet")
+            log.info(t("Exchange {mailbox}, {where}: {n} contacts, {managed} of them managed by this app",
+                       mailbox=ex.mailbox, where=where, n=len(existing), managed=len(managed)))
 
             def job(kind: str, label: str, action) -> Any:
                 async def run() -> None:
@@ -565,37 +573,40 @@ async def sync_exchange(cfg: dict[str, Any], log: RunLogger, contacts: dict[str,
                     async def update(cid=item["id"], b=full_body) -> None:
                         if not await ex.update_contact(cid, b):  # zwischenzeitlich gelöscht
                             await ex.create_contact(b)
-                    jobs.append(job("updated", f"aktualisiert: {name}", update))
+                    jobs.append(job("updated", t("updated: {name}", name=name), update))
                 else:
-                    jobs.append(job("created", f"neu: {name}", lambda b=full_body: ex.create_contact(b)))
+                    jobs.append(job("created", t("new: {name}", name=name), lambda b=full_body: ex.create_contact(b)))
 
             removed = [managed[k] for k in managed if k not in contacts]
             message = ""
             if removed and not sync_cfg.get("delete_removed", True):
-                log.info(f"Exchange: {len(removed)} Kontakte nicht mehr in der Quelle – Löschen ist deaktiviert")
+                log.info(t("Exchange: {n} contacts no longer in the source – deletion is disabled", n=len(removed)))
                 removed = []
             elif removed:
                 limit = int(sync_cfg.get("max_delete_percent", 30))
                 pct = len(removed) * 100 / max(1, len(managed))
                 if len(managed) >= 10 and pct > limit:
-                    message = (f"Exchange: Löschen übersprungen – {len(removed)} von {len(managed)} Kontakten "
-                               f"({pct:.0f} %) würden gelöscht, Grenze {limit} %")
+                    message = t("Exchange: deletion skipped – {n} of {total} contacts ({pct:.0f} %) would be deleted, limit {limit} %",
+                                n=len(removed), total=len(managed), pct=pct, limit=limit)
                     log.warn(message)
                     removed = []
-            for item, note in [(r, "") for r in removed] + [(d, " (doppelt)") for d in dupes]:
-                label = f"gelöscht: {item['displayName'] or item['key']}{note}"
+            for item, dup in [(r, False) for r in removed] + [(d, True) for d in dupes]:
+                name = item['displayName'] or item['key']
+                label = t("deleted: {name} (duplicate)", name=name) if dup else t("deleted: {name}", name=name)
                 jobs.append(job("deleted", label, lambda cid=item["id"]: ex.delete_contact(cid)))
 
             for i in range(0, len(jobs), EXCHANGE_CHUNK):
                 await asyncio.gather(*(j() for j in jobs[i:i + EXCHANGE_CHUNK]))
                 if len(jobs) > EXCHANGE_CHUNK and i + EXCHANGE_CHUNK < len(jobs):
-                    log.info(f"Exchange: {i + EXCHANGE_CHUNK} von {len(jobs)} Änderungen übertragen …")
+                    log.info(t("Exchange: {done} of {total} changes transferred …",
+                               done=i + EXCHANGE_CHUNK, total=len(jobs)))
     except ExchangeError as exc:
         log.error(f"Exchange: {exc}")
-        return "error", f"Exchange fehlgeschlagen: {exc}"[:400]
+        return "error", t("Exchange failed: {exc}", exc=exc)[:400]
 
-    summary = (f"{prefix}Exchange: neu {st['created']}, geändert {st['updated']}, gelöscht {st['deleted']}, "
-               f"unverändert {st['unchanged']}, Fehler {st['errors']}")
+    summary = prefix + t("Exchange: new {created}, changed {updated}, deleted {deleted}, unchanged {unchanged}, errors {errors}",
+                         created=st['created'], updated=st['updated'], deleted=st['deleted'],
+                         unchanged=st['unchanged'], errors=st['errors'])
     log.info(summary)
     status = "warning" if st["errors"] or message else "success"
     return status, message or summary
@@ -605,7 +616,7 @@ async def run_purge(cfg: dict[str, Any], log: RunLogger) -> tuple[str, str]:
     """Löscht alle von dieser App angelegten Kontakte aus 3CX und leert die Zuordnungstabelle."""
     s = log.stats
     mapped = db.get_mappings()
-    log.info(f"Bereinigung: {len(mapped)} von dieser App verwaltete Kontakte werden aus 3CX entfernt")
+    log.info(t("Purge: {n} contacts managed by this app are being removed from 3CX", n=len(mapped)))
     async with ThreeCXClient(cfg["threecx"]) as tcx:
         existing = await tcx.list_contact_ids()
         for key, m in mapped.items():
@@ -616,7 +627,7 @@ async def run_purge(cfg: dict[str, Any], log: RunLogger) -> tuple[str, str]:
                 s["deleted"] += 1
             except ThreeCXError as exc:
                 s["errors"] += 1
-                log.error(f"Löschen {key}: {exc}")
-    msg = f"Bereinigung: {s['deleted']} Kontakte entfernt, Fehler {s['errors']}"
+                log.error(t("Delete {key}: {exc}", key=key, exc=exc))
+    msg = t("Purge: {n} contacts removed, errors {errors}", n=s['deleted'], errors=s['errors'])
     log.info(msg)
     return ("warning" if s["errors"] else "success"), msg

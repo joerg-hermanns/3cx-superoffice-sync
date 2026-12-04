@@ -17,6 +17,8 @@ from typing import Any
 
 import httpx
 
+from .i18n import t
+
 GRAPH = "https://graph.microsoft.com/v1.0"
 LOGIN = "https://login.microsoftonline.com"
 TIMEOUT = httpx.Timeout(60.0, connect=10.0)
@@ -38,26 +40,26 @@ _MAILBOX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 # Feldzuordnung 3CX-Feld -> Exchange-Kontakt (für die Anzeige in der Oberfläche)
 FIELD_MAP = [
-    ("FirstName", "Vorname (givenName)"),
-    ("LastName", "Nachname (surname)"),
-    ("CompanyName", "Firma (companyName)"),
-    ("Title", "Position (jobTitle)"),
-    ("Department", "Abteilung (department)"),
-    ("Email", "E-Mail (emailAddresses)"),
-    ("Business", "Telefon geschäftlich (businessPhones 1)"),
-    ("Business2", "Telefon geschäftlich 2 (businessPhones 2)"),
-    ("Mobile2", "Mobiltelefon (mobilePhone)"),
-    ("Home", "Telefon privat (homePhones 1)"),
-    ("Home2", "Telefon privat 2 (homePhones 2)"),
-    ("BusinessFax", "Fax geschäftlich"),
-    ("Other", "Weiteres Telefon"),
+    ("FirstName", "First name (givenName)"),
+    ("LastName", "Last name (surname)"),
+    ("CompanyName", "Company (companyName)"),
+    ("Title", "Job title (jobTitle)"),
+    ("Department", "Department (department)"),
+    ("Email", "Email (emailAddresses)"),
+    ("Business", "Business phone (businessPhones 1)"),
+    ("Business2", "Business phone 2 (businessPhones 2)"),
+    ("Mobile2", "Mobile phone (mobilePhone)"),
+    ("Home", "Home phone (homePhones 1)"),
+    ("Home2", "Home phone 2 (homePhones 2)"),
+    ("BusinessFax", "Business fax"),
+    ("Other", "Other phone"),
     ("Pager", "Pager"),
-    ("BusinessStreet", "Straße geschäftlich (businessAddress.street)"),
-    ("BusinessStreet2", "Straße geschäftlich, 2. Zeile (businessAddress.street, neue Zeile)"),
-    ("BusinessPostalCode", "PLZ geschäftlich (businessAddress.postalCode)"),
-    ("BusinessCity", "Ort geschäftlich (businessAddress.city)"),
-    ("BusinessState", "Bundesland geschäftlich (businessAddress.state)"),
-    ("BusinessCountry", "Land geschäftlich (businessAddress.countryOrRegion)"),
+    ("BusinessStreet", "Business street (businessAddress.street)"),
+    ("BusinessStreet2", "Business street, line 2 (businessAddress.street, new line)"),
+    ("BusinessPostalCode", "Business postal code (businessAddress.postalCode)"),
+    ("BusinessCity", "Business city (businessAddress.city)"),
+    ("BusinessState", "Business state (businessAddress.state)"),
+    ("BusinessCountry", "Business country (businessAddress.countryOrRegion)"),
 ]
 
 
@@ -71,16 +73,16 @@ def validate(cfg: dict[str, Any]) -> list[str]:
     if not cfg.get("enabled"):
         return errors
     if not _GUID.match(cfg.get("tenant_id", "")):
-        errors.append("Exchange: Verzeichnis-ID (Tenant-ID) fehlt oder ist keine GUID")
+        errors.append(t("Exchange: directory (tenant) ID is missing or not a GUID"))
     if not _GUID.match(cfg.get("client_id", "")):
-        errors.append("Exchange: Anwendungs-ID (Client-ID) fehlt oder ist keine GUID")
+        errors.append(t("Exchange: application (client) ID is missing or not a GUID"))
     if not _MAILBOX.match(cfg.get("mailbox", "")):
-        errors.append("Exchange: Adresse der Shared-Mailbox fehlt oder ist ungültig")
+        errors.append(t("Exchange: shared mailbox address is missing or invalid"))
     if not cfg.get("use_default_folder"):
         if not (cfg.get("folder") or "").strip():
-            errors.append("Exchange: Name des Kontaktordners fehlt (oder „Standard-Kontaktordner verwenden“ wählen)")
+            errors.append(t("Exchange: contacts folder name is missing (or choose “Use default contacts folder”)"))
         elif len(cfg["folder"]) > 200:
-            errors.append("Exchange: Ordnername zu lang")
+            errors.append(t("Exchange: folder name too long"))
     return errors
 
 
@@ -139,7 +141,7 @@ class ExchangeClient:
     def __init__(self, cfg: dict[str, Any]):
         errors = validate({**cfg, "enabled": True})
         if not cfg.get("client_secret"):
-            errors.append("Exchange: Geheimer Clientschlüssel fehlt")
+            errors.append(t("Exchange: client secret is missing"))
         if errors:
             raise ExchangeError(" · ".join(errors))
         self.cfg = cfg
@@ -177,7 +179,8 @@ class ExchangeClient:
                     detail = resp.json().get("error_description", "").split("\r\n")[0]
                 except ValueError:
                     detail = resp.text[:300]
-                raise ExchangeError(f"Anmeldung bei Microsoft fehlgeschlagen ({resp.status_code}): {detail}")
+                raise ExchangeError(t("Microsoft login failed ({status}): {detail}",
+                                      status=resp.status_code, detail=detail))
             data = resp.json()
             self._token = data.get("access_token", "")
             self._expires = time.time() + max(60, int(data.get("expires_in", 3600)) - 120)
@@ -194,7 +197,7 @@ class ExchangeClient:
                         method, url, headers={"Authorization": f"Bearer {self._token}"}, **kwargs)
                 except httpx.TransportError as exc:
                     if attempt == MAX_RETRIES - 1:
-                        raise ExchangeError(f"Verbindung zu Microsoft Graph fehlgeschlagen: {exc}") from exc
+                        raise ExchangeError(t("Connection to Microsoft Graph failed: {exc}", exc=exc)) from exc
                     await asyncio.sleep(2 ** attempt)
                     continue
                 if resp.status_code == 401 and attempt == 0:
@@ -209,7 +212,7 @@ class ExchangeClient:
                     await asyncio.sleep(min(max(wait, 1), 120))
                     continue
                 return resp
-        raise ExchangeError("Microsoft Graph: keine Antwort nach mehreren Versuchen")
+        raise ExchangeError(t("Microsoft Graph: no response after several attempts"))
 
     @staticmethod
     def _fail(resp: httpx.Response, what: str) -> None:
@@ -220,12 +223,11 @@ class ExchangeClient:
             detail = resp.text[:300]
         hint = ""
         if resp.status_code == 403 or "AccessDenied" in detail:
-            hint = (" – die App hat keinen Zugriff auf diese Mailbox: Rollenzuweisung „Application Contacts.ReadWrite“ "
-                    "(RBAC für Anwendungen) bzw. Anwendungsberechtigung Contacts.ReadWrite mit Administratorzustimmung "
-                    "prüfen; Änderungen wirken teils erst nach bis zu einer Stunde")
+            hint = t(" – the app has no access to this mailbox: check the role assignment “Application Contacts.ReadWrite” (RBAC for applications) or the application permission Contacts.ReadWrite with admin consent; changes may take up to an hour to take effect")
         elif "MailboxNotEnabled" in detail or (resp.status_code == 404 and "ResourceNotFound" in detail):
-            hint = " – Mailbox nicht gefunden: Adresse prüfen"
-        raise ExchangeError(f"{what} fehlgeschlagen ({resp.status_code}): {detail}{hint}")
+            hint = t(" – mailbox not found: check the address")
+        raise ExchangeError(t("{what} failed ({status}): {detail}",
+                              what=what, status=resp.status_code, detail=detail) + hint)
 
     # --- Ordner --------------------------------------------------------------------------
 
@@ -234,7 +236,7 @@ class ExchangeClient:
 
     @property
     def where(self) -> str:
-        return "Standard-Kontaktordner" if self.use_default else f"Ordner „{self.folder_name}“"
+        return t("default contacts folder") if self.use_default else t("folder “{name}”", name=self.folder_name)
 
     async def find_folder(self) -> str | None:
         """ID des konfigurierten Kontaktordners (oberste Ebene); None = existiert nicht. "" = Standardordner."""
@@ -242,13 +244,13 @@ class ExchangeClient:
             # existiert immer; Abruf prüft nur Zugriff und Mailbox
             resp = await self._request("GET", "contacts", params={"$top": 1, "$select": "id"})
             if resp.status_code != 200:
-                self._fail(resp, "Standard-Kontaktordner lesen")
+                self._fail(resp, t("Reading default contacts folder"))
             return ""
         name = self.folder_name.replace("'", "''")
         resp = await self._request("GET", "contactFolders",
                                    params={"$filter": f"displayName eq '{name}'", "$select": "id,displayName"})
         if resp.status_code != 200:
-            self._fail(resp, "Kontaktordner lesen")
+            self._fail(resp, t("Reading contacts folder"))
         items = resp.json().get("value", [])
         return items[0]["id"] if items else None
 
@@ -262,7 +264,7 @@ class ExchangeClient:
             return False
         resp = await self._request("POST", "contactFolders", json={"displayName": self.folder_name})
         if resp.status_code not in (200, 201):
-            self._fail(resp, f"Kontaktordner „{self.folder_name}“ anlegen")
+            self._fail(resp, t("Creating contacts folder “{name}”", name=self.folder_name))
         self.folder_id = resp.json()["id"]
         return True
 
@@ -279,7 +281,7 @@ class ExchangeClient:
         while url:
             resp = await self._request("GET", url, params=params)
             if resp.status_code != 200:
-                self._fail(resp, "Kontakte lesen")
+                self._fail(resp, t("Reading contacts"))
             body = resp.json()
             for item in body.get("value", []):
                 out.append({"id": item["id"], "displayName": item.get("displayName", ""),
@@ -291,7 +293,7 @@ class ExchangeClient:
         body = {k: v for k, v in body.items() if v is not None}
         resp = await self._request("POST", self._contacts_path(), json=body)
         if resp.status_code not in (200, 201):
-            self._fail(resp, "Kontakt anlegen")
+            self._fail(resp, t("Creating contact"))
         return resp.json()["id"]
 
     async def update_contact(self, contact_id: str, body: dict[str, Any]) -> bool:
@@ -300,11 +302,11 @@ class ExchangeClient:
         if resp.status_code == 404:
             return False
         if resp.status_code != 200:
-            self._fail(resp, "Kontakt aktualisieren")
+            self._fail(resp, t("Updating contact"))
         return True
 
     async def delete_contact(self, contact_id: str) -> None:
         resp = await self._request("DELETE", f"contacts/{contact_id}")
         if resp.status_code not in (204, 404):
-            self._fail(resp, "Kontakt löschen")
+            self._fail(resp, t("Deleting contact"))
 

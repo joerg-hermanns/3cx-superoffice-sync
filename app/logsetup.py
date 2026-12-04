@@ -13,6 +13,7 @@ from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from .i18n import t
 from .settings import settings
 
 FORMAT = "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
@@ -82,7 +83,8 @@ def configure_file(max_mb, files) -> None:
         handler = RotatingFileHandler(path, maxBytes=wanted[0] * 1024 * 1024,
                                       backupCount=wanted[1] - 1, encoding="utf-8")
     except OSError as exc:
-        logging.getLogger(__name__).error("Logdatei %s kann nicht geschrieben werden: %s", path, exc)
+        logging.getLogger(__name__).error(t("Cannot write log file {path}: {exc}",
+                                            path=path, exc=exc))
         return
     handler.setFormatter(_formatter)
     if _file_handler is not None:
@@ -92,4 +94,5 @@ def configure_file(max_mb, files) -> None:
     first = _file_handler is None
     _file_handler, _file_settings = handler, wanted
     if not first:
-        logging.getLogger(__name__).info("Logdatei: max. %d MB je Datei, %d Dateien", *wanted)
+        logging.getLogger(__name__).info(t("Log file: max. {mb} MB per file, {files} files",
+                                           mb=wanted[0], files=wanted[1]))

@@ -341,6 +341,26 @@ Zusätzlich zu 3CX kann die App dieselben Kontakte in einen Kontaktordner einer 
 
 Die App braucht ausgehend HTTPS zu `login.microsoftonline.com` und `graph.microsoft.com`.
 
+## Sprache (Deutsch / English)
+
+Oberfläche, Meldungen und Protokolle gibt es auf Deutsch und Englisch: *Konfiguration → Synchronisation →
+Sprache / Language* → Speichern (gilt sofort, auch für die Logdatei). Datumsangaben erscheinen auf Englisch als
+`2026-12-05 14:30:00`.
+
+Referenzsprache ist **Englisch** (die Texte im Code); Übersetzungen stehen in **Sprachdateien** (JSON):
+
+- `app/locales/de/*.json` – mitgelieferte deutsche Texte, z. B. `{"Save": "Speichern", "{n} contacts": "{n} Kontakte"}`.
+  Schlüssel ist jeweils der englische Originaltext; Platzhalter in `{…}` müssen erhalten bleiben. Texte für die
+  Skripte im Browser beginnen mit `js:`.
+- `data/locales/<sprache>/*.json` – **eigene Anpassungen auf dem Host** (gleiches Format, haben Vorrang, kein
+  Neubau nötig; werden beim Speichern der Konfiguration bzw. beim Neustart neu eingelesen).
+- Fehlt eine Übersetzung, erscheint der englische Text. `python tools/check_i18n.py de` listet fehlende oder
+  fehlerhafte Übersetzungen auf.
+- Eine weitere Sprache: Ordner `app/locales/<code>/` anlegen (Format wie `de`) und den Code in `LANGUAGES` in
+  `app/i18n.py` ergänzen.
+
+Bereits gespeicherte Lauf-Protokolle bleiben in der Sprache, in der sie entstanden sind.
+
 ## Betrieb
 
 - *Status*: aktueller Zustand, nächster Lauf, Historie der letzten 50 Läufe (Klick zeigt das Protokoll)

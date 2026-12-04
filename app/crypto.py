@@ -61,4 +61,5 @@ class SecretBox:
         try:
             return self._fernet.decrypt(value[len(ENC_PREFIX):].encode()).decode()
         except InvalidToken as exc:
-            raise ValueError("Secret kann nicht entschlüsselt werden (SECRET_KEY geändert?)") from exc
+            from .i18n import t  # erst hier importieren: crypto wird auch ohne Webinterface benutzt (hashpw)
+            raise ValueError(t("Secret cannot be decrypted (SECRET_KEY changed?)")) from exc

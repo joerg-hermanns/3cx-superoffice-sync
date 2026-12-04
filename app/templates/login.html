@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% block title %}Anmelden – SuperOffice → 3CX{% endblock %}
+{% block title %}{{ _("Sign in") }} – SuperOffice → 3CX{% endblock %}
 {% block content %}
 <div class="login-box card">
-  <h1>Anmelden</h1>
+  <h1>{{ _("Sign in") }}</h1>
   {% if error %}<div class="flash flash-err">{{ error }}</div>{% endif %}
   <form method="post" action="/login">
-    <label>Benutzername
+    <label>{{ _("Username") }}
       <input type="text" name="username" autocomplete="username" required autofocus>
     </label>
-    <label>Passwort
+    <label>{{ _("Password") }}
       <input type="password" name="password" autocomplete="current-password" required>
     </label>
-    <button type="submit" class="primary">Anmelden</button>
+    <button type="submit" class="primary">{{ _("Sign in") }}</button>
   </form>
 </div>
 {% endblock %}

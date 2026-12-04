@@ -8,25 +8,36 @@ from datetime import datetime
 
 from . import db
 from .config import load_config
+from .i18n import t
 from .sync import RunLogger, run_purge, run_sync
 
 log = logging.getLogger(__name__)
 
-_TRIGGERS = {"schedule": "Zeitplan", "manual": "manuell", "dryrun": "Testlauf", "purge": "Bereinigung",
-             "full": "Vollabgleich", "webhook": "Webhook"}
+_TRIGGERS = {"schedule": "Schedule", "manual": "manual", "dryrun": "Dry run", "purge": "Purge",
+             "full": "Full sync", "webhook": "Webhook"}
 _LEVELS = {"success": logging.INFO, "warning": logging.WARNING, "error": logging.ERROR}
-_STATUS = {"success": "erfolgreich", "warning": "mit Warnung", "error": "mit Fehler"}
+_STATUS = {"success": "successful", "warning": "mit Warnung", "error": "mit Fehler"}
 
 
 def summary_line(run_id: int, trigger: str, status: str, stats: dict[str, int], message: str,
                  seconds: float) -> str:
     """Zusammenfassung eines Laufs für das Logfile (eine Zeile)."""
-    counts = (f"Quelle {stats.get('source_count', 0)}, neu {stats.get('created', 0)}, "
-              f"geändert {stats.get('updated', 0)}, gelöscht {stats.get('deleted', 0)}, "
-              f"unverändert {stats.get('unchanged', 0)}, übersprungen {stats.get('skipped', 0)}, "
-              f"Fehler {stats.get('errors', 0)}")
-    return (f"Lauf #{run_id} ({_TRIGGERS.get(trigger, trigger)}) {_STATUS.get(status, status)} beendet "
-            f"nach {seconds:.0f} s – {counts} – {message}")
+    counts = t("source {source}, new {created}, changed {updated}, deleted {deleted}, unchanged {unchanged}, skipped {skipped}, errors {errors}",
+               source=stats.get('source_count', 0), created=stats.get('created', 0),
+               updated=stats.get('updated', 0), deleted=stats.get('deleted', 0),
+               unchanged=stats.get('unchanged', 0), skipped=stats.get('skipped', 0),
+               errors=stats.get('errors', 0))
+    kw = dict(run_id=run_id, trigger=t(_TRIGGERS.get(trigger, trigger)), seconds=seconds, counts=counts,
+              message=message)
+    # je Status ein eigener Text (Satzstellung unterscheidet sich je Sprache)
+    if status == "success":
+        return t("Run #{run_id} ({trigger}) finished successfully after {seconds:.0f} s – {counts} – {message}", **kw)
+    if status == "warning":
+        return t("Run #{run_id} ({trigger}) finished with warnings after {seconds:.0f} s – {counts} – {message}", **kw)
+    if status == "error":
+        return t("Run #{run_id} ({trigger}) finished with errors after {seconds:.0f} s – {counts} – {message}", **kw)
+    return t("Run #{run_id} ({trigger}) finished {status} after {seconds:.0f} s – {counts} – {message}",
+             status=_STATUS.get(status, status), **kw)
 
 
 def _ts(iso: str | None) -> float | None:
@@ -73,15 +84,15 @@ class Scheduler:
         self.current_run_id = run_id
         logger = RunLogger(run_id)
         started = time.monotonic()
-        log.info("Lauf #%s (%s) gestartet", run_id, _TRIGGERS.get(trigger, trigger))
+        log.info(t("Run #{run_id} ({trigger}) started", run_id=run_id, trigger=t(_TRIGGERS.get(trigger, trigger))))
         try:
             if trigger == "purge":
                 status, message = await run_purge(load_config(), logger)
             else:
                 status, message = await run_sync(load_config(), logger, dry_run, full)
         except Exception as exc:  # noqa: BLE001
-            log.exception("Synchronisation fehlgeschlagen")
-            logger.error(f"Abbruch: {exc}")
+            log.exception(t("Sync failed"))
+            logger.error(t("Aborted: {exc}", exc=exc))
             status, message = "error", str(exc) or exc.__class__.__name__
         log.log(_LEVELS.get(status, logging.INFO),
                 summary_line(run_id, trigger, status, logger.stats, message, time.monotonic() - started))
@@ -122,7 +133,7 @@ class Scheduler:
             except asyncio.CancelledError:
                 raise
             except Exception:  # noqa: BLE001
-                log.exception("Fehler im Scheduler")
+                log.exception(t("Error in scheduler"))
                 await asyncio.sleep(30)
 
 

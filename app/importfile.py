@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .i18n import t
 from .settings import settings
 
 MAX_BYTES = 20 * 1024 * 1024
@@ -36,10 +37,9 @@ def store_upload(filename: str, content: bytes) -> tuple[Path, list[str], list[d
     """Prüft die Datei und ersetzt erst danach die bisherige Importdatei."""
     ext = Path(filename or "").suffix.lower()
     if ext not in EXTENSIONS:
-        raise ImportError_("Nur .csv- oder .xlsx-Dateien werden unterstützt "
-                           "(alte .xls-Dateien bitte in Excel als .xlsx speichern)")
+        raise ImportError_(t("Only .csv or .xlsx files are supported (please save old .xls files as .xlsx in Excel)"))
     if len(content) > MAX_BYTES:
-        raise ImportError_("Datei ist größer als 20 MB")
+        raise ImportError_(t("File is larger than 20 MB"))
     tmp = import_dir() / f"upload.tmp{ext}"
     tmp.write_bytes(content)
     try:
@@ -49,7 +49,7 @@ def store_upload(filename: str, content: bytes) -> tuple[Path, list[str], list[d
         raise
     if not rows:
         tmp.unlink(missing_ok=True)
-        raise ImportError_("Die Datei enthält keine Datensätze")
+        raise ImportError_(t("The file contains no records"))
     for old in import_dir().glob("current.*"):
         old.unlink()
     target = import_dir() / f"current{ext}"
@@ -96,7 +96,7 @@ def read_rows(path: Path) -> tuple[list[str], list[dict[str, str]]]:
             from openpyxl import load_workbook
             wb = load_workbook(path, read_only=True, data_only=True)
         except Exception as exc:  # noqa: BLE001
-            raise ImportError_(f"Excel-Datei kann nicht gelesen werden: {exc}") from exc
+            raise ImportError_(t("Cannot read Excel file: {error}", error=exc)) from exc
         try:
             table = [list(r) for r in wb.active.iter_rows(values_only=True)]
         finally:

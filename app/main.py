@@ -24,7 +24,8 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import access as acc
-from . import db, logsetup
+from . import db, i18n, logsetup
+from .i18n import t
 from .proxy import TrustedProxyMiddleware
 from .config import SECRET_FIELDS, load_config, preset, save_config
 from .crypto import verify_password
@@ -43,11 +44,12 @@ from .threecx import ThreeCXClient, ThreeCXError
 
 logsetup.setup()
 log = logging.getLogger("app")
-log.info("3CX-SuperOffice-Sync %s startet", __version__)
 
 settings.validate()
 _log_cfg = load_config().get("logging", {})
 logsetup.configure_file(_log_cfg.get("max_mb"), _log_cfg.get("files"))
+i18n.set_language(load_config().get("general", {}).get("language"))
+log.info(t("3CX-SuperOffice-Sync {version} starting", version=__version__))
 
 BASE = Path(__file__).parent
 
@@ -92,11 +94,13 @@ async def access_list_guard(request: Request, call_next):
     now = time.time()
     if now - _denied_logged.get(ip, 0) > 600:  # Log nicht fluten
         _denied_logged[ip] = now
-        log.warning("Zugriff verweigert für %s – Adresse steht nicht in der Zugriffsliste (%s)",
+        log.warning(t("Access denied for %s – address is not on the access list (%s)"),
                     ip, access.path.name)
+    title = html.escape(t("Access denied"))
     return HTMLResponse(
-        "<!doctype html><meta charset='utf-8'><title>Zugriff verweigert</title><h1>Zugriff verweigert</h1>"
-        f"<p>Das Webinterface kann von Ihrer Adresse ({html.escape(ip)}) nicht benutzt werden.</p>",
+        f"<!doctype html><meta charset='utf-8'><title>{title}</title><h1>{title}</h1><p>"
+        + html.escape(t("The web interface cannot be used from your address ({ip}).", ip=ip))
+        + "</p>",
         status_code=403, headers={"Cache-Control": "no-store"},
     )
 
@@ -137,7 +141,8 @@ def fmt_dt(value: Any) -> str:
         dt = datetime.fromisoformat(value) if isinstance(value, str) else datetime.fromtimestamp(value)
         if dt.tzinfo is None:
             dt = dt.astimezone()
-        return dt.astimezone(settings.tz).strftime("%d.%m.%Y %H:%M:%S")
+        fmt = "%Y-%m-%d %H:%M:%S" if i18n.language() == "en" else "%d.%m.%Y %H:%M:%S"
+        return dt.astimezone(settings.tz).strftime(fmt)
     except (ValueError, TypeError, OSError):
         return str(value)
 
@@ -152,9 +157,9 @@ def duration(run: dict[str, Any]) -> str:
         return "–"
 
 
-STATUS_LABELS = {"running": "läuft", "success": "erfolgreich", "warning": "Warnung", "error": "Fehler"}
-TRIGGER_LABELS = {"schedule": "Zeitplan", "manual": "manuell", "dryrun": "Testlauf",
-                  "purge": "Bereinigung", "full": "Vollabgleich", "webhook": "Webhook"}
+STATUS_LABELS = {"running": "running", "success": "successful", "warning": "Warning", "error": "Error"}
+TRIGGER_LABELS = {"schedule": "Schedule", "manual": "manual", "dryrun": "Dry run",
+                  "purge": "Purge", "full": "Full sync", "webhook": "Webhook"}
 
 templates.env.filters["dt"] = fmt_dt
 # Versionskennung für CSS/JS-URLs: App-Version plus Änderungszeit von app/static, damit Browser nach einem
@@ -162,7 +167,7 @@ templates.env.filters["dt"] = fmt_dt
 ASSET_V = f"{__version__}-" + format(int(max(p.stat().st_mtime for p in (BASE / "static").iterdir())), "x")
 templates.env.globals.update(
     duration=duration, STATUS_LABELS=STATUS_LABELS, TRIGGER_LABELS=TRIGGER_LABELS, asset_v=ASSET_V,
-    version=__version__,
+    version=__version__, _=t, lang=i18n.language, LANGUAGES=i18n.LANGUAGES, js_texts=i18n.js_catalog,
 )
 
 
@@ -181,7 +186,7 @@ class NotAuthenticated(Exception):
 @app.exception_handler(NotAuthenticated)
 async def _not_auth(request: Request, _: NotAuthenticated):
     if request.url.path.startswith("/api/"):
-        return JSONResponse({"error": "nicht angemeldet"}, status_code=401)
+        return JSONResponse({"error": t("not signed in")}, status_code=401)
     return RedirectResponse("/login", status_code=303)
 
 
@@ -195,7 +200,7 @@ def require_user(request: Request) -> str:
 def check_csrf(request: Request, token: str | None) -> None:
     expected = request.session.get("csrf", "")
     if not token or not expected or not hmac.compare_digest(str(token), expected):
-        raise HTTPException(status_code=403, detail="Ungültiges CSRF-Token – Seite neu laden")
+        raise HTTPException(status_code=403, detail=t("Invalid CSRF token – please reload the page"))
 
 
 _failures: dict[str, list[float]] = {}
@@ -208,7 +213,7 @@ def _client_ip(request: Request) -> str:
 
 def _locked(ip: str) -> bool:
     now = time.time()
-    recent = [t for t in _failures.get(ip, []) if t > now - LOCK_WINDOW]
+    recent = [ts for ts in _failures.get(ip, []) if ts > now - LOCK_WINDOW]
     _failures[ip] = recent
     return len(recent) >= LOCK_AFTER
 
@@ -231,16 +236,16 @@ async def login(request: Request):
     ip = _client_ip(request)
     if _locked(ip):
         return render(request, "login.html",
-                      error="Zu viele Fehlversuche – bitte 15 Minuten warten.")
+                      error=t("Too many failed attempts – please wait 15 minutes."))
     username = str(form.get("username", ""))
     password = str(form.get("password", ""))
     user_ok = hmac.compare_digest(username.encode(), settings.admin_username.encode())
     pw_ok = await run_in_threadpool(verify_password, password, settings.admin_password_hash)
     if not (user_ok and pw_ok):
         _failures.setdefault(ip, []).append(time.time())
-        log.warning("Fehlgeschlagene Anmeldung von %s", ip)
+        log.warning(t("Failed login from %s"), ip)
         await asyncio.sleep(1)
-        return render(request, "login.html", error="Benutzername oder Passwort falsch.")
+        return render(request, "login.html", error=t("Incorrect username or password."))
     _failures.pop(ip, None)
     request.session.clear()
     request.session.update(user=settings.admin_username, csrf=secrets.token_urlsafe(32))
@@ -290,7 +295,7 @@ async def export_download(request: Request, name: str):
     require_user(request)
     path = export_file(name)
     if not path:
-        raise HTTPException(404, "Datei nicht gefunden – bitte zuerst eine Importdatei erzeugen")
+        raise HTTPException(404, t("File not found – please create an import file first"))
     return FileResponse(path, media_type="text/csv; charset=utf-8", filename=name,
                         headers={"Cache-Control": "no-store"})
 
@@ -309,10 +314,10 @@ async def sync_run(request: Request):
     dry = form.get("dry_run") == "1"
     full = form.get("full") == "1"
     if scheduler.trigger(dry_run=dry, full=full):
-        request.session["flash"] = ("ok", "Testlauf gestartet." if dry else
-                                    "Vollabgleich gestartet." if full else "Synchronisation gestartet.")
+        request.session["flash"] = ("ok", t("Dry run started.") if dry else
+                                    t("Full sync started.") if full else t("Sync started."))
     else:
-        request.session["flash"] = ("warn", "Es läuft bereits eine Synchronisation.")
+        request.session["flash"] = ("warn", t("A sync is already running."))
     return RedirectResponse("/", status_code=303)
 
 
@@ -321,7 +326,7 @@ async def run_detail(request: Request, run_id: int):
     require_user(request)
     run = db.get_run(run_id)
     if not run:
-        raise HTTPException(404, "Lauf nicht gefunden")
+        raise HTTPException(404, t("Run not found"))
     return render(request, "run.html", run=run)
 
 
@@ -383,6 +388,7 @@ async def config_save(request: Request):
     s["full_sync_hours"] = _int(f("sync_full_sync_hours"), 24, 1, 720)
 
     cfg["logging"]["max_mb"], cfg["logging"]["files"] = logsetup.clamp(f("logging_max_mb"), f("logging_files"))
+    cfg["general"]["language"] = f("general_language") if f("general_language") in i18n.LANGUAGES else "de"
 
     wh = cfg["webhook"]
     wh["public_url"] = f("webhook_public_url").rstrip("/")
@@ -398,10 +404,10 @@ async def config_save(request: Request):
     so["columns"] = [c.strip() for c in raw_cols.split(",") if c.strip()]
     so["updated_columns"] = [c.strip() for c in f("superoffice_updated_columns").split(",") if c.strip()]
 
-    t = cfg["threecx"]
-    t["base_url"] = f("threecx_base_url").rstrip("/")
-    t["client_id"] = f("threecx_client_id")
-    t["verify_tls"] = on("threecx_verify_tls")
+    tcx_cfg = cfg["threecx"]
+    tcx_cfg["base_url"] = f("threecx_base_url").rstrip("/")
+    tcx_cfg["client_id"] = f("threecx_client_id")
+    tcx_cfg["verify_tls"] = on("threecx_verify_tls")
 
     ex = cfg["exchange"]
     ex["enabled"] = on("exchange_enabled")
@@ -428,41 +434,43 @@ async def config_save(request: Request):
 
     errors = []
     if so["environment"] not in ("online", "sod", "stage"):
-        errors.append("Ungültige SuperOffice-Umgebung")
+        errors.append(t("Invalid SuperOffice environment"))
     if so["auth_mode"] not in ("system_user", "refresh_token"):
-        errors.append("Ungültiger Anmeldemodus")
+        errors.append(t("Invalid authentication mode"))
     if so["source_mode"] not in ("selection", "archive", "file"):
-        errors.append("Ungültige Datenquelle")
+        errors.append(t("Invalid data source"))
     if so["source_mode"] == "selection" and so["selection_id"] and not so["selection_id"].isdigit():
-        errors.append("Die Selektions-ID muss eine Zahl sein")
+        errors.append(t("The selection ID must be a number"))
     if so["source_mode"] != "file" and not so["key_column"]:
-        errors.append("Die Schlüsselspalte darf nicht leer sein")
+        errors.append(t("The key column must not be empty"))
     if not cfg["mapping"]:
-        errors.append("Mindestens eine Feldzuordnung ist erforderlich")
-    if t["base_url"] and not t["base_url"].startswith(("http://", "https://")):
-        errors.append("Die 3CX-URL muss mit https:// beginnen")
+        errors.append(t("At least one field mapping is required"))
+    if tcx_cfg["base_url"] and not tcx_cfg["base_url"].startswith(("http://", "https://")):
+        errors.append(t("The 3CX URL must start with https://"))
     if wh["public_url"] and not wh["public_url"].startswith("https://"):
-        errors.append("Die öffentliche URL für Webhooks muss mit https:// beginnen")
+        errors.append(t("The public URL for webhooks must start with https://"))
     if any(not re.fullmatch(r"[A-Za-z0-9_/.]+", c) for c in so["updated_columns"]):
-        errors.append("Ungültiger Spaltenname bei den Änderungsdatum-Spalten")
+        errors.append(t("Invalid column name in the last-modified columns"))
     errors += validate_exchange(ex)
     if ex["enabled"] and not ex["client_secret"]:
-        errors.append("Exchange: Geheimer Clientschlüssel fehlt")
+        errors.append(t("Exchange: client secret is missing"))
     if errors:
         cfg["_warnings"] = old.get("_warnings", [])
         return _config_view(request, cfg, flash=("err", " · ".join(errors)))
 
+    # neue Sprache sofort, damit schon die Bestätigung in der gewählten Sprache erscheint
+    i18n.reload()  # Sprachdateien neu einlesen (eigene Anpassungen in data/locales/ ohne Neustart)
+    i18n.set_language(cfg["general"]["language"])
     if wh.get("webhook_id") and old["webhook"].get("public_url") != wh["public_url"]:
         request.session["flash"] = (
-            "warn", "Gespeichert. Die öffentliche URL wurde geändert – bitte den Webhook neu registrieren.")
+            "warn", t("Saved. The public URL has changed – please register the webhook again."))
     elif old["superoffice"].get("key_column") != so["key_column"] and db.count_mappings():
         request.session["flash"] = (
             "warn",
-            "Gespeichert. Achtung: Die Schlüsselspalte wurde geändert – bestehende Zuordnungen "
-            "passen evtl. nicht mehr (Kontakte würden neu angelegt bzw. gelöscht).",
+            t("Saved. Caution: the key column has changed – existing mappings may no longer match (contacts would be re-created or deleted)."),
         )
     else:
-        request.session["flash"] = ("ok", "Konfiguration gespeichert.")
+        request.session["flash"] = ("ok", t("Settings saved."))
     save_config(cfg)
     logsetup.configure_file(cfg["logging"]["max_mb"], cfg["logging"]["files"])
     scheduler.wake()
@@ -528,7 +536,7 @@ async def webhook_receive(request: Request):
         ip = _client_ip(request)
         if time.time() - _webhook_rejected.get(ip, 0) > 600:
             _webhook_rejected[ip] = time.time()
-            log.warning("Webhook mit ungültiger Signatur von %s abgewiesen", ip)
+            log.warning(t("Rejected webhook with invalid signature from %s"), ip)
         raise HTTPException(401)
     try:
         data = json.loads(body or b"{}")
@@ -540,7 +548,7 @@ async def webhook_receive(request: Request):
     tenant = (cfg["superoffice"].get("tenant") or "").strip().lower()
     ctx = str(data.get("ContextIdentifier") or "").strip().lower()
     if tenant and ctx and ctx != tenant:
-        log.warning("Webhook für fremden Mandanten %s ignoriert", ctx)
+        log.warning(t("Ignored webhook for foreign tenant %s"), ctx)
         return {"ok": True}
     if event in WEBHOOK_EVENTS and cfg["webhook"].get("enabled"):
         db.set_state(last_webhook_at=db.now_iso(), last_webhook_event=f"{event} {data.get('PrimaryKey', '')}".strip())
@@ -551,7 +559,7 @@ async def webhook_receive(request: Request):
 def _so_client(cfg: dict[str, Any]) -> SuperOfficeClient:
     from .config import update_secret
     return SuperOfficeClient(cfg["superoffice"],
-                             on_new_refresh_token=lambda t: update_secret("superoffice", "refresh_token", t))
+                             on_new_refresh_token=lambda tok: update_secret("superoffice", "refresh_token", tok))
 
 
 @app.post("/webhook/register")
@@ -563,14 +571,14 @@ async def webhook_register(request: Request):
     wh = cfg["webhook"]
     target = _webhook_target(cfg)
     if not target:
-        request.session["flash"] = ("err", "Bitte zuerst die öffentliche URL eintragen und speichern.")
+        request.session["flash"] = ("err", t("Please enter and save the public URL first."))
         return RedirectResponse("/config#webhook", status_code=303)
     so = _so_client(cfg)
     if wh.get("webhook_id"):  # alten Webhook ersetzen
         try:
             await so.delete_webhook(wh["webhook_id"])
         except (SuperOfficeError, ValueError) as exc:
-            log.warning("Alter Webhook %s konnte nicht gelöscht werden: %s", wh["webhook_id"], exc)
+            log.warning(t("Could not delete old webhook %s: %s"), wh["webhook_id"], exc)
     # Secret vorab speichern: SuperOffice schickt bei der Registrierung sofort ein signiertes Test-Ereignis
     wh.update(secret=secrets.token_urlsafe(32), webhook_id="", enabled=False)
     save_config(cfg)
@@ -579,12 +587,11 @@ async def webhook_register(request: Request):
     except Exception as exc:  # noqa: BLE001
         wh["secret"] = ""
         save_config(cfg)
-        request.session["flash"] = ("err", f"Webhook konnte nicht registriert werden: {exc}")
+        request.session["flash"] = ("err", t("Could not register webhook: {error}", error=exc))
         return RedirectResponse("/config#webhook", status_code=303)
     wh.update(webhook_id=str(data.get("WebhookId") or data.get("webhookId")), enabled=True)
     save_config(cfg)
-    request.session["flash"] = ("ok", f"Webhook registriert (ID {wh['webhook_id']}). Änderungen in SuperOffice "
-                                      "lösen jetzt automatisch einen Abgleich aus.")
+    request.session["flash"] = ("ok", t("Webhook registered (ID {id}). Changes in SuperOffice now trigger a sync automatically.", id=wh["webhook_id"]))
     return RedirectResponse("/config#webhook", status_code=303)
 
 
@@ -595,13 +602,12 @@ async def webhook_unregister(request: Request):
     check_csrf(request, form.get("csrf"))
     cfg = load_config()
     wh = cfg["webhook"]
-    msg = ("ok", "Webhook entfernt.")
+    msg = ("ok", t("Webhook removed."))
     if wh.get("webhook_id"):
         try:
             await _so_client(cfg).delete_webhook(wh["webhook_id"])
         except (SuperOfficeError, ValueError) as exc:
-            msg = ("warn", f"Lokal deaktiviert, in SuperOffice aber nicht gelöscht ({exc}) – "
-                           "ggf. unter Einstellungen und Verwaltung → Webhooks entfernen.")
+            msg = ("warn", t("Disabled locally, but not deleted in SuperOffice ({error}) – remove it under Settings and maintenance → Webhooks if necessary.", error=exc))
     wh.update(secret="", webhook_id="", enabled=False)
     save_config(cfg)
     request.session["flash"] = msg
@@ -615,14 +621,14 @@ async def test_webhook(request: Request):
     cfg = load_config()
     wh = cfg["webhook"]
     if not wh.get("webhook_id"):
-        return {"ok": False, "error": "Es ist kein Webhook registriert."}
+        return {"ok": False, "error": t("No webhook is registered.")}
     try:
         data = await _so_client(cfg).get_webhook(wh["webhook_id"])
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "error": str(exc)}
     g = lambda k: data.get(k, data.get(k[0].lower() + k[1:]))  # noqa: E731
     state = g("State")
-    return {"ok": True, "state": WEBHOOK_STATES.get(state, str(state)), "active": state in (1, "Active"),
+    return {"ok": True, "state": t(WEBHOOK_STATES.get(state, str(state))), "active": state in (1, "Active"),
             "target": g("TargetUrl"), "events": g("Events") or [], "calls": g("TotalCalls"),
             "errors": g("TotalErrors"), "consecutive": g("ConsecutiveErrors"), "last_error": g("LastError"),
             "last_received": fmt_dt(db.get_state("last_webhook_at")) if db.get_state("last_webhook_at") else "–",
@@ -662,7 +668,7 @@ async def import_upload(request: Request):
     check_csrf(request, form.get("csrf"))
     upload = form.get("file")
     if not isinstance(upload, StarletteUploadFile) or not upload.filename:
-        request.session["flash"] = ("err", "Bitte eine Datei auswählen.")
+        request.session["flash"] = ("err", t("Please select a file."))
         return RedirectResponse("/import", status_code=303)
     content = await upload.read(MAX_BYTES + 1)
     try:
@@ -671,13 +677,13 @@ async def import_upload(request: Request):
         request.session["flash"] = ("err", str(exc))
         return RedirectResponse("/import", status_code=303)
     except Exception as exc:  # noqa: BLE001
-        log.exception("Import fehlgeschlagen")
-        request.session["flash"] = ("err", f"Datei konnte nicht gelesen werden: {exc}")
+        log.exception(t("Import failed"))
+        request.session["flash"] = ("err", t("Could not read file: {error}", error=exc))
         return RedirectResponse("/import", status_code=303)
 
     cfg = load_config()
     cfg["file"].update(filename=upload.filename, uploaded_at=db.now_iso(), rows=len(rows))
-    notes = [f"„{upload.filename}“ mit {len(rows)} Datensätzen hochgeladen."]
+    notes = [t("Uploaded “{name}” with {n} records.", name=upload.filename, n=len(rows))]
     if form.get("use_as_source") == "on":
         cfg["superoffice"]["source_mode"] = "file"
     if form.get("suggest_mapping") == "on":
@@ -685,15 +691,15 @@ async def import_upload(request: Request):
         if mapping:
             cfg["mapping"] = mapping
             cfg["file"]["key_column"] = guess_key(headers)
-            notes.append(f"Feldzuordnung vorgeschlagen ({len(mapping)} Felder) – bitte Vorschau prüfen.")
+            notes.append(t("Field mapping suggested ({n} fields) – please check the preview.", n=len(mapping)))
         else:
-            notes.append("Keine Spalten automatisch erkannt – bitte Zuordnung in der Konfiguration pflegen.")
+            notes.append(t("No columns recognized automatically – please set up the field mapping in the settings."))
     save_config(cfg)
     if form.get("sync_now") == "on" and cfg["superoffice"]["source_mode"] == "file":
         if scheduler.trigger():
-            notes.append("Synchronisation gestartet.")
+            notes.append(t("Sync started."))
         else:
-            notes.append("Es läuft bereits eine Synchronisation.")
+            notes.append(t("A sync is already running."))
     scheduler.wake()
     request.session["flash"] = ("ok", " ".join(notes))
     return RedirectResponse("/import", status_code=303)
@@ -742,15 +748,14 @@ async def access_save(request: Request):
             entries.append(e)
     me = _client_ip(request)
     if not problems and not await run_in_threadpool(access.would_allow, enabled, entries, me):
-        problems.append(f"Ihre aktuelle Adresse {me} ist nicht in der Liste enthalten – Sie würden sich aussperren. "
-                        "Fügen Sie sie hinzu („+ Meine Adresse“) oder einen DNS-Namen, der darauf auflöst.")
+        problems.append(t("Your current address {ip} is not on the list – you would lock yourself out. Add it (“+ My address”) or a DNS name that resolves to it.", ip=me))
     if problems:
         return await run_in_threadpool(_access_view, request, enabled, rows, problems, 400)
     await run_in_threadpool(access.save, enabled, entries)
-    log.info("Zugriffsliste geändert: %s, %d Einträge (%s)", "aktiv" if enabled and entries else "aus",
+    log.info(t("Access list changed: %s, %d entries (%s)"), t("active") if enabled and entries else t("off"),
              len(entries), ", ".join(e.value for e in entries) or "-")
-    request.session["flash"] = ("ok", "Zugriffsliste gespeichert." + (
-        "" if enabled and entries else " Sie ist nicht aktiv (ausgeschaltet oder leer)."))
+    request.session["flash"] = ("ok", t("Access list saved.") + (
+        "" if enabled and entries else " " + t("It is not active (disabled or empty).")))
     return RedirectResponse("/access", status_code=303)
 
 
@@ -760,7 +765,7 @@ async def access_refresh(request: Request):
     form = await request.form()
     check_csrf(request, form.get("csrf"))
     await run_in_threadpool(access.refresh_dns)
-    request.session["flash"] = ("ok", "DNS-Namen neu aufgelöst.")
+    request.session["flash"] = ("ok", t("DNS names resolved again."))
     return RedirectResponse("/access", status_code=303)
 
 
@@ -770,12 +775,12 @@ async def purge(request: Request):
     form = await request.form()
     check_csrf(request, form.get("csrf"))
     if form.get("confirm", "").strip().upper() != "LÖSCHEN":
-        request.session["flash"] = ("err", "Bitte zur Bestätigung LÖSCHEN eintippen.")
+        request.session["flash"] = ("err", t("Please type LÖSCHEN to confirm."))
         return RedirectResponse("/config#wartung", status_code=303)
     if scheduler.trigger(purge=True):
-        request.session["flash"] = ("ok", "Bereinigung gestartet – Fortschritt in der Übersicht.")
+        request.session["flash"] = ("ok", t("Purge started – see the overview for progress."))
         return RedirectResponse("/", status_code=303)
-    request.session["flash"] = ("warn", "Es läuft bereits eine Synchronisation.")
+    request.session["flash"] = ("warn", t("A sync is already running."))
     return RedirectResponse("/config#wartung", status_code=303)
 
 
@@ -820,7 +825,7 @@ async def oauth_start(request: Request):
     cfg = load_config()
     so = cfg["superoffice"]
     if not so.get("client_id") or not so.get("client_secret"):
-        request.session["flash"] = ("err", "Bitte zuerst Client-ID und Client-Secret speichern.")
+        request.session["flash"] = ("err", t("Please save the client ID and client secret first."))
         return RedirectResponse("/config#superoffice", status_code=303)
     state = new_state()
     request.session["oauth_state"] = state
@@ -833,10 +838,10 @@ async def oauth_callback(request: Request):
     params = request.query_params
     expected = request.session.pop("oauth_state", None)
     if not expected or not hmac.compare_digest(params.get("state", ""), expected):
-        request.session["flash"] = ("err", "OAuth: ungültiger state – bitte erneut versuchen.")
+        request.session["flash"] = ("err", t("OAuth: invalid state – please try again."))
         return RedirectResponse("/config#superoffice", status_code=303)
     if params.get("error"):
-        request.session["flash"] = ("err", f"OAuth abgelehnt: {params.get('error')}")
+        request.session["flash"] = ("err", t("OAuth rejected: {error}", error=params.get("error")))
         return RedirectResponse("/config#superoffice", status_code=303)
     cfg = load_config()
     try:
@@ -856,7 +861,7 @@ async def oauth_callback(request: Request):
     ctx = claims.get(CLAIM_CTX)
     if ctx and not so.get("tenant"):
         so["tenant"] = str(ctx)
-        saved.append(f"Mandant {ctx}")
+        saved.append(t("tenant {ctx}", ctx=ctx))
     system_token = claims.get(CLAIM_SYSTEM_TOKEN)
     if system_token:
         so["system_user_token"] = str(system_token)
@@ -869,13 +874,12 @@ async def oauth_callback(request: Request):
         save_config(cfg)
         request.session["flash"] = (
             "err",
-            "Angemeldet, aber SuperOffice hat keinen System User Token geliefert. Ist die Anwendung "
-            "als Server-zu-Server-Anwendung freigeschaltet und wurde mit einem Administrator angemeldet?",
+            t("Signed in, but SuperOffice did not return a system user token. Is the application approved as a server-to-server application, and did you sign in with an administrator?"),
         )
         return RedirectResponse("/config#superoffice", status_code=303)
     if so["auth_mode"] == "refresh_token" and not tokens.get("refresh_token"):
-        request.session["flash"] = ("err", "SuperOffice hat kein Refresh Token geliefert.")
+        request.session["flash"] = ("err", t("SuperOffice did not return a refresh token."))
         return RedirectResponse("/config#superoffice", status_code=303)
     save_config(cfg)
-    request.session["flash"] = ("ok", "Mit SuperOffice verbunden – gespeichert: " + ", ".join(saved) + ".")
+    request.session["flash"] = ("ok", t("Connected to SuperOffice – saved: {items}.", items=", ".join(saved)))
     return RedirectResponse("/config#superoffice", status_code=303)

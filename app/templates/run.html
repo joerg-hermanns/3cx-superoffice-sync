@@ -1,26 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Lauf #{{ run.id }} – SuperOffice → 3CX{% endblock %}
+{% block title %}{{ _("Run #{id}", id=run.id) }} – SuperOffice → 3CX{% endblock %}
 {% block content %}
-<p><a href="/">← zurück zur Übersicht</a></p>
+<p><a href="/">← {{ _("back to overview") }}</a></p>
 <section class="card">
-  <h1>Lauf #{{ run.id }}
-    <span class="badge {{ run.status }}">{{ STATUS_LABELS.get(run.status, run.status) }}</span>
+  <h1>{{ _("Run #{id}", id=run.id) }}
+    <span class="badge {{ run.status }}">{{ _(STATUS_LABELS.get(run.status, run.status)) }}</span>
   </h1>
   <dl class="facts">
-    <dt>Start</dt><dd>{{ run.started_at | dt }}</dd>
-    <dt>Ende</dt><dd>{{ run.finished_at | dt }}</dd>
-    <dt>Dauer</dt><dd>{% if run.finished_at %}{{ duration(run) }}{% else %}läuft …{% endif %}</dd>
-    <dt>Auslöser</dt><dd>{{ TRIGGER_LABELS.get(run.trigger, run.trigger) }}</dd>
-    <dt>Datensätze in Quelle</dt><dd>{{ run.source_count }}</dd>
-    <dt>Neu / Geändert / Gelöscht</dt><dd>{{ run.created }} / {{ run.updated }} / {{ run.deleted }}</dd>
-    <dt>Unverändert / Übersprungen</dt><dd>{{ run.unchanged }} / {{ run.skipped }}</dd>
-    <dt>Fehler</dt><dd class="{% if run.errors %}err{% endif %}">{{ run.errors }}</dd>
-    <dt>Meldung</dt><dd>{{ run.message or "–" }}</dd>
+    <dt>{{ _("Start") }}</dt><dd>{{ run.started_at | dt }}</dd>
+    <dt>{{ _("End") }}</dt><dd>{{ run.finished_at | dt }}</dd>
+    <dt>{{ _("Duration") }}</dt><dd>{% if run.finished_at %}{{ duration(run) }}{% else %}{{ _("running …") }}{% endif %}</dd>
+    <dt>{{ _("Trigger") }}</dt><dd>{{ _(TRIGGER_LABELS.get(run.trigger, run.trigger)) }}</dd>
+    <dt>{{ _("Records in source") }}</dt><dd>{{ run.source_count }}</dd>
+    <dt>{{ _("New / Changed / Deleted") }}</dt><dd>{{ run.created }} / {{ run.updated }} / {{ run.deleted }}</dd>
+    <dt>{{ _("Unchanged / Skipped") }}</dt><dd>{{ run.unchanged }} / {{ run.skipped }}</dd>
+    <dt>{{ _("Error") }}</dt><dd class="{% if run.errors %}err{% endif %}">{{ run.errors }}</dd>
+    <dt>{{ _("Message") }}</dt><dd>{{ _(run.message) if run.message else "–" }}</dd>
   </dl>
 </section>
 <section class="card">
-  <h2>Protokoll</h2>
-  <pre class="log">{{ run.log or "(leer)" }}</pre>
+  <h2>{{ _("Log") }}</h2>
+  <pre class="log">{{ run.log or _("(empty)") }}</pre>
 </section>
 {% endblock %}
 {% block scripts %}

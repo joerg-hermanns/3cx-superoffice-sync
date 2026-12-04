@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .i18n import t
 from .settings import settings
 
 COLUMNS = ["FirstName", "LastName", "Company", "Mobile", "Mobile2", "Home", "Title", "Business",
@@ -42,15 +43,15 @@ def to_row(data: dict[str, str]) -> tuple[dict[str, str], list[str]]:
         if col == "Mobile" and row["Mobile"]:
             col = "Mobile2"  # zweite Mobilnummer
         if col not in row:
-            notes.append(f"Feld „{field}“ gibt es im 3CX-Import nicht – ignoriert")
+            notes.append(t("Field “{field}” does not exist in the 3CX import – ignored", field=field))
             continue
         if row[col]:
-            notes.append(f"Spalte „{col}“ mehrfach zugeordnet – erster Wert bleibt")
+            notes.append(t("Column “{col}” mapped more than once – first value kept", col=col))
             continue
         row[col] = value
     if len(row["Company"]) > MAX_COMPANY:
         row["Company"] = row["Company"][:MAX_COMPANY].rstrip()
-        notes.append(f"Firmenname auf {MAX_COMPANY} Zeichen gekürzt")
+        notes.append(t("Company name truncated to {n} characters", n=MAX_COMPANY))
     return row, notes
 
 

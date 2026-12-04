@@ -76,7 +76,7 @@
     tr.innerHTML = `
       <td><input type="text" name="map_field" list="tcxfields"></td>
       <td><input type="text" name="map_template" spellcheck="false"></td>
-      <td><button type="button" class="link danger">entfernen</button></td>`;
+      <td><button type="button" class="link danger">${window.tr("remove")}</button></td>`;
     const [f, t] = tr.querySelectorAll("input");
     f.value = field; t.value = template;
     tr.querySelector("button").addEventListener("click", () => tr.remove());
@@ -89,7 +89,7 @@
   document.getElementById("apply_preset").addEventListener("click", () => {
     const mode = document.getElementById("source_mode").value;
     const p = (window.PRESETS || {})[mode];
-    if (!p || !confirm("Spalten, Schlüsselspalte und Feldzuordnung durch die Standardwerte ersetzen?")) return;
+    if (!p || !confirm(tr("Replace columns, key column and field mapping with the default values?"))) return;
     document.getElementById("so_columns").value = p.columns.join("\n");
     document.querySelector("[name=superoffice_key_column]").value = p.key_column;
     document.getElementById("so_updated_columns").value = p.updated_columns.join(", ");
@@ -127,7 +127,7 @@
   document.querySelectorAll("[data-test]").forEach(btn => btn.addEventListener("click", async () => {
     const which = btn.getAttribute("data-test");
     box.hidden = false;
-    body.replaceChildren(el("p", "Teste Verbindung …", "muted"));
+    body.replaceChildren(el("p", tr("Testing connection …"), "muted"));
     btn.disabled = true;
     try {
       const r = await fetch(`/api/test/${which}`, {
@@ -137,43 +137,45 @@
       const d = await r.json();
       body.replaceChildren();
       if (!d.ok) {
-        body.appendChild(el("div", d.error || d.detail || "Fehler", "flash flash-err"));
+        body.appendChild(el("div", d.error || d.detail || tr("Error"), "flash flash-err"));
       } else if (which === "webhook") {
-        body.appendChild(el("div", `Webhook-Status in SuperOffice: ${d.state}`, d.active ? "flash flash-ok" : "flash flash-warn"));
+        body.appendChild(el("div", tr("Webhook status in SuperOffice: {state}", {state: d.state}), d.active ? "flash flash-ok" : "flash flash-warn"));
         const dl = el("p", undefined, "small");
-        [["Ziel", d.target], ["Ereignisse", (d.events || []).join(", ")], ["Aufrufe gesamt", d.calls],
-         ["Fehler gesamt", d.errors], ["Fehler in Folge", d.consecutive], ["Letzter Fehler", d.last_error || "–"],
-         ["Zuletzt hier empfangen", `${d.last_received} ${d.last_event || ""}`]].forEach(([k, v]) => {
+        [[tr("Target"), d.target], [tr("Events"), (d.events || []).join(", ")], [tr("Total calls"), d.calls],
+         [tr("Total errors"), d.errors], [tr("Consecutive errors"), d.consecutive], [tr("Last error"), d.last_error || "–"],
+         [tr("Last received here"), `${d.last_received} ${d.last_event || ""}`]].forEach(([k, v]) => {
           dl.appendChild(el("b", k + ": ")); dl.appendChild(document.createTextNode(v == null ? "–" : String(v)));
           dl.appendChild(el("br"));
         });
         body.appendChild(dl);
       } else if (which === "exchange") {
         body.appendChild(el("div", d.folder_exists
-          ? `Verbindung zu Exchange erfolgreich – ${d.mailbox}, ${d.folder}: ${d.contacts} Kontakte, davon ${d.managed} von dieser App verwaltet.`
-          : `Verbindung zu Exchange erfolgreich – ${d.mailbox}: ${d.folder} existiert noch nicht und wird beim ersten Lauf angelegt.`,
+          ? tr("Connection to Exchange successful – {mailbox}, {folder}: {contacts} contacts, {managed} of them managed by this app.",
+               {mailbox: d.mailbox, folder: d.folder, contacts: d.contacts, managed: d.managed})
+          : tr("Connection to Exchange successful – {mailbox}: {folder} does not exist yet and will be created on the first run.",
+               {mailbox: d.mailbox, folder: d.folder}),
           "flash flash-ok"));
       } else if (which === "3cx") {
-        body.appendChild(el("div", `Verbindung zu 3CX erfolgreich – ${d.contacts} Kontakte im Firmen-Telefonbuch.`, "flash flash-ok"));
+        body.appendChild(el("div", tr("Connection to 3CX successful – {contacts} contacts in the company phonebook.", {contacts: d.contacts}), "flash flash-ok"));
       } else {
-        body.appendChild(el("div", `${d.source}: ${d.count} Beispieldatensätze gelesen.`, "flash flash-ok"));
+        body.appendChild(el("div", tr("{source}: {count} sample records read.", {source: d.source, count: d.count}), "flash flash-ok"));
         if (d.missing && d.missing.length) {
-          body.appendChild(el("div", "Diese angeforderten Spalten hat SuperOffice nicht geliefert (Spaltenname bei dieser Quelle unbekannt): "
-            + d.missing.join(", "), "flash flash-warn"));
+          body.appendChild(el("div", tr("SuperOffice did not return these requested columns (column name unknown for this source): {columns}",
+            {columns: d.missing.join(", ")}), "flash flash-warn"));
         }
-        body.appendChild(el("h3", "Gelieferte Spalten"));
-        body.appendChild(el("p", d.columns.join(", ") || "(keine)", "mono small"));
+        body.appendChild(el("h3", tr("Returned columns")));
+        body.appendChild(el("p", d.columns.join(", ") || tr("(none)"), "mono small"));
         if (d.rows.length) {
-          body.appendChild(el("h3", "Rohdaten"));
+          body.appendChild(el("h3", tr("Raw data")));
           body.appendChild(table(d.rows, d.columns));
           const fields = [];
           d.preview.forEach(p => Object.keys(p).forEach(k => { if (!fields.includes(k)) fields.push(k); }));
-          body.appendChild(el("h3", "Vorschau: so wird es in 3CX angelegt"));
+          body.appendChild(el("h3", tr("Preview: how it will be created in 3CX")));
           body.appendChild(table(d.preview, fields));
         }
       }
     } catch (e) {
-      body.replaceChildren(el("div", "Fehler: " + e, "flash flash-err"));
+      body.replaceChildren(el("div", tr("Error: {error}", {error: e}), "flash flash-err"));
     } finally {
       btn.disabled = false;
       box.scrollIntoView({behavior: "smooth"});

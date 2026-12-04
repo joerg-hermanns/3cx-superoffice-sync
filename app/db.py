@@ -77,7 +77,7 @@ def init() -> None:
         c.executescript(SCHEMA)
         # Beim Neustart abgebrochene Läufe markieren
         c.execute(
-            "UPDATE runs SET status='error', finished_at=?, message='Abgebrochen (Neustart)' "
+            "UPDATE runs SET status='error', finished_at=?, message='Aborted (restart)' "
             "WHERE status='running'",
             (now_iso(),),
         )

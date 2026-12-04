@@ -27,6 +27,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from .i18n import t
+
 log = logging.getLogger(__name__)
 
 FILE_NAME = "access.txt"
@@ -73,7 +75,7 @@ def parse_entry(value: str, note: str = "") -> tuple[Entry | None, str | None]:
         pass
     host = value.lower()
     if "/" in host or ":" in host or not _HOSTNAME.match(host) or re.fullmatch(r"[\d.]+", host):
-        return None, f"„{value}“ ist weder eine IP-Adresse noch ein Netz noch ein DNS-Name"
+        return None, t("“{value}” is neither an IP address nor a network nor a DNS name", value=value)
     return Entry(host.rstrip("."), note.strip()), None
 
 
@@ -91,7 +93,7 @@ def parse_text(text: str) -> tuple[bool, list[Entry], list[str]]:
             continue
         e, err = parse_entry(line, note)
         if err:
-            problems.append(f"Zeile {n}: {err}")
+            problems.append(t("Line {n}: {error}", n=n, error=err))
         elif e and all(x.value != e.value for x in entries):
             entries.append(e)
     return enabled, entries, problems
@@ -153,17 +155,17 @@ class AccessList:
             try:
                 text = self.path.read_text(encoding="utf-8-sig")
             except OSError as exc:
-                log.error("Zugriffsliste %s nicht lesbar: %s – keine Einschränkung", self.path, exc)
+                log.error(t("Access list %s not readable: %s – no restriction"), self.path, exc)
         enabled, entries, problems = parse_text(text)
         for p in problems:
-            log.error("Zugriffsliste %s: %s (ignoriert)", self.path.name, p)
+            log.error(t("Access list %s: %s (ignored)"), self.path.name, p)
         with self._lock:
             self.enabled, self.entries, self.problems = enabled, entries, problems
             names = {e.value for e in entries if e.is_dns}
             self.resolved = {n: r for n, r in self.resolved.items() if n in names}
         if mtime is not None or not force:
-            log.info("Zugriffsliste geladen: %s, %d Einträge%s", "aktiv" if self.active else "aus", len(entries),
-                     f", {len(problems)} ungültig" if problems else "")
+            log.info(t("Access list loaded: %s, %d entries%s"), t("active") if self.active else t("off"),
+                     len(entries), t(", {n} invalid", n=len(problems)) if problems else "")
         self.refresh_dns(only_missing=True)
 
     def save(self, enabled: bool, entries: list[Entry]) -> None:
@@ -191,11 +193,11 @@ class AccessList:
         try:
             ips = {str(_ip(a)) for a in self.resolve_fn(name) if _ip(a)}
             if not ips:
-                raise OSError("keine Adressen")
+                raise OSError(t("no addresses"))
             with self._lock:
                 old = self.resolved.get(name)
                 if old and old.ips and old.ips != ips:
-                    log.info("Zugriffsliste: %s löst jetzt auf zu %s (vorher %s)", name, ", ".join(sorted(ips)),
+                    log.info(t("Access list: %s now resolves to %s (previously %s)"), name, ", ".join(sorted(ips)),
                              ", ".join(sorted(old.ips)))
                 self.resolved[name] = Resolved(ips, now, now, None)
         except (OSError, UnicodeError) as exc:
@@ -203,8 +205,8 @@ class AccessList:
                 old = self.resolved.get(name) or Resolved()
                 keep = old.ips if old.at and now - old.at < STALE_MAX else set()
                 if not old.error:
-                    log.warning("Zugriffsliste: %s nicht auflösbar (%s)%s", name, exc,
-                                " – letzte Adressen bleiben vorerst gültig" if keep else "")
+                    log.warning(t("Access list: %s cannot be resolved (%s)%s"), name, exc,
+                                t(" – last known addresses remain valid for now") if keep else "")
                 self.resolved[name] = Resolved(keep, old.at, now, str(exc))
 
     def _loop(self) -> None:
@@ -218,7 +220,7 @@ class AccessList:
                 if due:
                     self.refresh_dns(names=due)
             except Exception as exc:          # Hintergrund-Thread darf nie sterben
-                log.warning("Aktualisierung der Zugriffsliste fehlgeschlagen: %s", exc)
+                log.warning(t("Updating the access list failed: %s"), exc)
 
     def _ensure_thread(self) -> None:
         if self.background and self._thread is None:

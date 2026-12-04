@@ -121,6 +121,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # True = Standard-Kontaktordner der Mailbox (sprachunabhängig, egal ob „Kontakte“ oder „Contacts“)
         "use_default_folder": False,
     },
+    "general": {
+        "language": "de",  # Sprache der Oberfläche und der Protokolle: de | en (Texte in app/locales/<sprache>/*.json)
+    },
     "logging": {
         "max_mb": 30,  # maximale Größe je Logdatei (data/logs/app.log)
         "files": 5,  # Anzahl Dateien insgesamt (aktuelle + ältere)
