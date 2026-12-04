@@ -17,7 +17,12 @@ Synchronisiert eine SuperOffice-Selektion (oder eine Archiv-Abfrage) regelmäßi
 
 ## Installation
 
+Der Container hängt im **externen Docker-Netzwerk `backend`**, das vorher einmalig angelegt werden muss
+(siehe [Docker-Netzwerk und Reverse Proxy](#docker-netzwerk-und-reverse-proxy)):
+
 ```bash
+docker network create backend
+
 git clone <repo> 3cx-superoffice-sync && cd 3cx-superoffice-sync
 cp .env.example .env
 docker compose build
@@ -40,6 +45,51 @@ und dann `COOKIE_SECURE=true` setzen. Den Port 8081 nicht direkt ins Internet fr
 Alle Daten liegen im Ordner **`./data`** neben der `docker-compose.yml` (`/data` im Container):
 `config.json`, `sync.db` (Historie und Zuordnungstabelle), `import/` (hochgeladene Datei) und `access.txt`.
 Eine Sicherung dieses Ordners genügt.
+
+### Docker-Netzwerk und Reverse Proxy
+
+In der `docker-compose.yml` steht `networks` bewusst **zweimal**:
+
+```yaml
+services:
+  sync:
+    container_name: 3cx-superoffice-sync
+    networks: [backend]      # 1. Der Dienst wird an das Netzwerk "backend" angeschlossen
+    …
+
+networks:                    # 2. Oberste Ebene: "backend" ist ein externes, bereits vorhandenes Netzwerk
+  backend:
+    external: true
+```
+
+Der zweite Block muss auf oberster Ebene stehen (nicht eingerückt unter dem Dienst). Er sorgt dafür, dass Docker
+Compose das Netzwerk nicht selbst anlegt, sondern ein vorhandenes verwendet. Fehlt das Netzwerk, bricht
+`docker compose up` mit `network backend declared as external, but could not be found` ab. Daher einmalig:
+
+```bash
+docker network create backend
+```
+
+Der **Reverse Proxy muss im selben Netzwerk `backend` laufen**. Dann erreicht er die App über den
+Docker-internen DNS-Namen **`3cx-superoffice-sync`** (= `container_name`) auf dem internen Port **8080**,
+z. B.:
+
+- nginx: `proxy_pass http://3cx-superoffice-sync:8080;`
+- Caddy: `reverse_proxy 3cx-superoffice-sync:8080`
+- Traefik: Router/Service mit `http://3cx-superoffice-sync:8080` bzw. Label `traefik.http.services.<name>.loadbalancer.server.port=8080`
+
+Den Proxy z. B. in dessen eigener `docker-compose.yml` ebenfalls mit `networks: [backend]` und
+`networks: { backend: { external: true } }` anschließen oder einen laufenden Proxy-Container nachträglich
+verbinden: `docker network connect backend <proxy-container>`.
+
+Hinweise:
+- Der Proxy muss `X-Forwarded-For` setzen. Docker-Netzwerke liegen standardmäßig in `172.16.0.0/12`, was
+  `TRUSTED_PROXIES` bereits abdeckt; nur bei abweichenden Adressbereichen dort eintragen
+  (siehe [Client-IP hinter dem Proxy](#client-ip-hinter-dem-proxy)).
+- Läuft der Zugriff nur noch über den Proxy, kann der Abschnitt `ports:` entfallen – dann ist die App vom Host
+  bzw. Netzwerk aus nicht mehr direkt über Port 8081 erreichbar.
+- Nach außen genügt für SuperOffice-Webhooks der Pfad `/webhook/superoffice` (siehe unten); die Weboberfläche
+  selbst sollte nur intern erreichbar sein.
 
 ## Zugriffsliste (erlaubte Adressen)
 
