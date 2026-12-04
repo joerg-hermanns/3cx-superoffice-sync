@@ -43,6 +43,11 @@ CREATE TABLE IF NOT EXISTS source_rows (
     so_key TEXT PRIMARY KEY,
     row TEXT NOT NULL
 );
+-- Inhalt der zuletzt erzeugten 3CX-Importdatei (für die Statistik neu/geändert/entfernt beim Ziel CSV)
+CREATE TABLE IF NOT EXISTS export_contacts (
+    so_key TEXT PRIMARY KEY,
+    hash TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS state (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -211,6 +216,21 @@ def replace_source_rows(rows: dict[str, dict[str, Any]], **state: str) -> None:
             c.executemany("INSERT INTO state (key, value) VALUES (?, ?) "
                           "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                           [(k, str(v)) for k, v in state.items()])
+
+
+def get_export_hashes() -> dict[str, str]:
+    with _lock:
+        return {r["so_key"]: r["hash"] for r in _db().execute("SELECT so_key, hash FROM export_contacts")}
+
+
+def replace_export_hashes(hashes: dict[str, str]) -> None:
+    with _lock:
+        c = _db()
+        with c:
+            c.execute("DELETE FROM export_contacts")
+            c.executemany("INSERT INTO export_contacts (so_key, hash) VALUES (?, ?)", list(hashes.items()))
+            c.execute("INSERT INTO state (key, value) VALUES ('export_hashes', '1') "
+                      "ON CONFLICT(key) DO UPDATE SET value='1'")
 
 
 def clear_source_rows() -> None:

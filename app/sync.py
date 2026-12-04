@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from . import db
@@ -123,6 +123,17 @@ class RunLogger:
         db.update_run_log(self.run_id, self.text(), self.stats)
 
 
+MAX_DETAIL_LINES = 200
+
+
+def _detail(log: RunLogger, n: int, msg: str) -> None:
+    """Einzelne Änderungen protokollieren – bei sehr vielen nur die ersten."""
+    if n <= MAX_DETAIL_LINES:
+        log.info(msg)
+    elif n == MAX_DETAIL_LINES + 1:
+        log.info(f"… weitere Einzelmeldungen werden nicht protokolliert (mehr als {MAX_DETAIL_LINES})")
+
+
 def composite_key(data: dict[str, str]) -> str:
     """Schlüssel für Dateien ohne ID-Spalte: Vorname|Nachname|Firma|E-Mail."""
     parts = [data.get(f, "").strip().lower() for f in ("FirstName", "LastName", "CompanyName", "Email")]
@@ -157,24 +168,68 @@ async def _fetch_changes(so: SuperOfficeClient, so_cfg: dict[str, Any], key_col:
     if not cols or any(not re.fullmatch(r"[A-Za-z0-9_/.]+", c) for c in cols):
         raise _NeedFull("keine gültigen Änderungsdatum-Spalten konfiguriert")
     snapshot = db.get_source_rows()
-    # Die Änderungsdaten sind reine Datumswerte -> ab dem Vortag des letzten Abrufs laden (lieber etwas mehr)
+    # Die Änderungszeitpunkte haben keine Zeitzone, und "after" arbeitet bei diesen Spalten (Typ date) laut
+    # SuperOffice-Doku tageweise -> mit Puffer ab dem Vortag des letzten Abrufs laden (lieber etwas mehr)
     day = (since.astimezone(settings.tz).date() - timedelta(days=1)).isoformat()
     condition = " or ".join(f"{c} after '{day}'" for c in cols)
 
     key_rows = await so.fetch_rows(columns=[key_col])
     keys = list(dict.fromkeys(k for k in (get_column(r, key_col) for r in key_rows) if k))
-    changed = {get_column(r, key_col): r for r in await so.fetch_rows(extra_filter=condition)}
+    data_cols = [c.strip() for c in so_cfg.get("columns", []) if c.strip()]
+    # Änderungsdatum mitlesen, um prüfen zu können, ob SuperOffice den Filter wirklich angewendet hat
+    loaded = await so.fetch_rows(columns=data_cols + [c for c in cols if c not in data_cols],
+                                 extra_filter=condition)
+    changed = {get_column(r, key_col): r for r in loaded}
     changed.pop("", None)
 
     missing = [k for k in keys if k not in snapshot and k not in changed]
     if missing:
         raise _NeedFull(f"{len(missing)} neue Mitglieder ohne Änderung seit {day}")
-    removed = len(set(snapshot) - set(keys))
-    fresh = sum(1 for k in keys if k in changed)
+
+    # Inhaltlicher Vergleich mit dem gespeicherten Stand: wegen des Puffers beim Filter kommen
+    # auch Datensätze zurück, die schon beim letzten Lauf übernommen wurden
+    compare = list(dict.fromkeys([key_col] + data_cols))
+    differs = lambda a, b: any(get_column(a, c) != get_column(b, c) for c in compare)  # noqa: E731
+    members = set(keys)
+    new = [k for k in keys if k not in snapshot]
+    upd = [k for k in keys if k in snapshot and k in changed and differs(changed[k], snapshot[k])]
+    removed = len(set(snapshot) - members)
     if log:
-        log.info(f"Änderungsabruf: {len(keys)} Mitglieder, davon {fresh} neu/geändert seit {day}, "
-                 f"{removed} nicht mehr enthalten – übrige Daten aus dem gespeicherten Stand")
+        cutoff = date.fromisoformat(day)
+        stale = sum(1 for r in loaded if _not_changed_since(r, cols, cutoff))
+        if stale:
+            log.warn(f"SuperOffice hat den Änderungsfilter nicht (vollständig) angewendet: {stale} von "
+                     f"{len(loaded)} gelieferten Datensätzen wurden vor dem {day} zuletzt geändert. "
+                     "Der Abgleich ist trotzdem korrekt, spart aber keine Daten.")
+        log.info(f"Änderungsabruf: {len(keys)} Mitglieder – {len(new)} neu, {len(upd)} geändert, "
+                 f"{removed} nicht mehr enthalten ({len(loaded)} Datensätze mit Änderungsdatum nach dem "
+                 f"{day} geladen, übrige aus dem gespeicherten Stand)")
+        for k in upd[:MAX_DETAIL_LINES]:
+            log.info(f"Geändert in SuperOffice: {key_col} {k}")
     return [changed.get(k) or snapshot[k] for k in keys]
+
+
+def _to_date(value: str) -> date | None:
+    """Datumswerte von SuperOffice: ISO (2024-05-03T…), invariant (05/03/2024 …) oder deutsch (03.05.2024)."""
+    v = (value or "").strip()
+    try:
+        if m := re.match(r"(\d{4})-(\d{1,2})-(\d{1,2})", v):
+            return date(int(m[1]), int(m[2]), int(m[3]))
+        if m := re.match(r"(\d{1,2})/(\d{1,2})/(\d{4})", v):
+            return date(int(m[3]), int(m[1]), int(m[2]))
+        if m := re.match(r"(\d{1,2})\.(\d{1,2})\.(\d{4})", v):
+            return date(int(m[3]), int(m[2]), int(m[1]))
+    except ValueError:
+        return None
+    return None
+
+
+def _not_changed_since(row: dict[str, Any], cols: list[str], cutoff: date) -> bool:
+    """True, wenn alle Änderungsdaten lesbar und nicht nach dem Stichtag sind (Filter offenbar ignoriert)."""
+    dates = [_to_date(get_column(row, c)) for c in cols]
+    if any(d is None and get_column(row, c) for d, c in zip(dates, cols)):
+        return False  # unbekanntes Format -> nicht beurteilen
+    return all(d is None or d <= cutoff for d in dates)
 
 
 async def load_source(cfg: dict[str, Any], log: RunLogger | None = None,
@@ -296,17 +351,34 @@ async def run_sync(cfg: dict[str, Any], log: RunLogger, dry_run: bool = False,
 
     # 3a. Ziel: CSV-Datei für den manuellen Import in 3CX
     if sync_cfg.get("target", "api") == "csv":
+        # Vergleich mit der zuletzt erzeugten Datei -> echte Zahlen für neu/geändert/entfernt/unverändert
+        hashes = {k: contact_hash(d) for k, d in contacts.items()}
+        have_base = db.get_state("export_hashes") == "1"
+        prev = db.get_export_hashes()
+        if have_base:
+            for k, h in hashes.items():
+                if k not in prev:
+                    s["created"] += 1
+                    _detail(log, s["created"], f"{prefix}Neu: {display_name(contacts[k])}")
+                elif prev[k] != h:
+                    s["updated"] += 1
+                    _detail(log, s["updated"], f"{prefix}Geändert: {display_name(contacts[k])}")
+                else:
+                    s["unchanged"] += 1
+            s["deleted"] = sum(1 for k in prev if k not in hashes)
+        diff = (f"neu {s['created']}, geändert {s['updated']}, entfernt {s['deleted']}, unverändert {s['unchanged']}"
+                if have_base else "Ausgangsstand für den Vergleich mit späteren Läufen gespeichert")
         if dry_run:
-            log.info(f"[Testlauf] Es würde eine 3CX-Importdatei mit {len(contacts)} Kontakten erzeugt")
-            return "success", f"[Testlauf] Importdatei mit {len(contacts)} Kontakten"
+            log.info(f"[Testlauf] Es würde eine 3CX-Importdatei mit {len(contacts)} Kontakten erzeugt ({diff})")
+            return "success", f"[Testlauf] Importdatei mit {len(contacts)} Kontakten ({diff})"
         part_size = int(sync_cfg.get("csv_part_size") or PART_SIZE) if sync_cfg.get("csv_split", True) else None
         info = await asyncio.to_thread(write_export, list(contacts.values()), part_size)
-        s["created"] = info["count"]
+        db.replace_export_hashes(hashes)
         for note in info["notes"]:
             log.warn(note)
-        msg = f"3CX-Importdatei erzeugt: {info['count']} Kontakte"
+        msg = f"3CX-Importdatei erzeugt: {info['count']} Kontakte ({diff})"
         if info["parts"]:
-            msg += f" (zusätzlich in {len(info['parts'])} Teildateien à {part_size})"
+            msg += f", zusätzlich in {len(info['parts'])} Teildateien à {part_size}"
         log.info(msg)
         return ("warning" if info["notes"] else "success"), msg
 

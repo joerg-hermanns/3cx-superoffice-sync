@@ -170,7 +170,10 @@ Mit **„SuperOffice testen“** sehen Sie die tatsächlich gelieferten Spalten 
   1. die Schlüssel aller Mitglieder (eine Spalte, für Zu- und Abgänge) und
   2. die vollständigen Datensätze, deren Person oder Firma seit dem letzten Abruf geändert wurde
      (`personUpdatedDate`/`updatedDate`, Filter `… after 'Datum'`) geladen.
-  Da SuperOffice das Änderungsdatum nur tagesgenau liefert, wird ab dem Vortag des letzten Abrufs geladen.
+  Die Werte enthalten zwar die Uhrzeit (z. B. `2026-12-04T23:15:10`), aber keine Zeitzone, und der Filter
+  `after` arbeitet laut SuperOffice-Doku bei diesen Spalten (Typ *date*) tageweise. Deshalb wird mit Puffer ab dem
+  Vortag des letzten Abrufs geladen. Welche Datensätze sich wirklich geändert haben, ermittelt die App durch
+  inhaltlichen Vergleich mit dem gespeicherten Stand – die Zahlen „neu/geändert“ im Protokoll sind also exakt.
 - **Vollabruf** (alles neu laden) erfolgt automatisch beim ersten Lauf, nach Änderungen an der Abfrage, wenn neue
   Mitglieder ohne Änderungsdatum auftauchen (z. B. zu einer statischen Selektion hinzugefügt), wenn SuperOffice den
   Filter ablehnt, und spätestens alle *n* Stunden (Standard 24) zur Sicherheit. Auf der Statusseite gibt es
