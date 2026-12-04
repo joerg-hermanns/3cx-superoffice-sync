@@ -41,6 +41,7 @@
     if (!p || !confirm("Spalten, Schlüsselspalte und Feldzuordnung durch die Standardwerte ersetzen?")) return;
     document.getElementById("so_columns").value = p.columns.join("\n");
     document.querySelector("[name=superoffice_key_column]").value = p.key_column;
+    document.getElementById("so_updated_columns").value = p.updated_columns.join(", ");
     document.getElementById("maprows").replaceChildren();
     p.mapping.forEach(m => addMapRow(m.field, m.template));
   });
@@ -86,6 +87,16 @@
       body.replaceChildren();
       if (!d.ok) {
         body.appendChild(el("div", d.error || d.detail || "Fehler", "flash flash-err"));
+      } else if (which === "webhook") {
+        body.appendChild(el("div", `Webhook-Status in SuperOffice: ${d.state}`, d.active ? "flash flash-ok" : "flash flash-warn"));
+        const dl = el("p", undefined, "small");
+        [["Ziel", d.target], ["Ereignisse", (d.events || []).join(", ")], ["Aufrufe gesamt", d.calls],
+         ["Fehler gesamt", d.errors], ["Fehler in Folge", d.consecutive], ["Letzter Fehler", d.last_error || "–"],
+         ["Zuletzt hier empfangen", `${d.last_received} ${d.last_event || ""}`]].forEach(([k, v]) => {
+          dl.appendChild(el("b", k + ": ")); dl.appendChild(document.createTextNode(v == null ? "–" : String(v)));
+          dl.appendChild(el("br"));
+        });
+        body.appendChild(dl);
       } else if (which === "3cx") {
         body.appendChild(el("div", `Verbindung zu 3CX erfolgreich – ${d.contacts} Kontakte im Firmen-Telefonbuch.`, "flash flash-ok"));
       } else {

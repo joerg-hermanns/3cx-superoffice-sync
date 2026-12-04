@@ -5,7 +5,9 @@ import asyncio
 import copy
 import hmac
 import html
+import json
 import logging
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -28,8 +30,9 @@ from .config import SECRET_FIELDS, load_config, preset, save_config
 from .crypto import verify_password
 from .scheduler import scheduler
 from .settings import settings
-from .superoffice import (CLAIM_CTX, CLAIM_SYSTEM_TOKEN, SuperOfficeClient, SuperOfficeError,
-                          authorize_url, exchange_code, jwt_claims, new_state)
+from .superoffice import (CLAIM_CTX, CLAIM_SYSTEM_TOKEN, PAGE_SIZE_DEFAULT, WEBHOOK_EVENTS,
+                          WEBHOOK_STATES, SuperOfficeClient, SuperOfficeError, authorize_url,
+                          clamp_page_size, exchange_code, jwt_claims, new_state, webhook_signature)
 from .export3cx import export_file, export_info
 from .importfile import (MAX_BYTES, ImportError_, current_file, guess_key, read_rows,
                          store_upload, suggest_mapping)
@@ -64,12 +67,17 @@ app.add_middleware(
 )
 access = acc.AccessList(settings.data_dir / acc.FILE_NAME)
 _denied_logged: dict[str, float] = {}
+WEBHOOK_PATH = "/webhook/superoffice"
+WEBHOOK_MAX_BYTES = 256 * 1024
 
 
 @app.middleware("http")
 async def access_list_guard(request: Request, call_next):
     """Nur Adressen aus data/access.txt dürfen das Webinterface benutzen – noch vor Login und CSRF."""
     if request.url.path == "/healthz":  # Docker-Healthcheck im Container
+        return await call_next(request)
+    if request.url.path == WEBHOOK_PATH and request.method == "POST":
+        # Aufrufe kommen von SuperOffice-Servern (Adressen unbekannt); geschützt durch die HMAC-Signatur
         return await call_next(request)
     ip = _client_ip(request)
     ok, _ = await run_in_threadpool(access.check, ip)
@@ -119,7 +127,7 @@ def duration(run: dict[str, Any]) -> str:
 
 STATUS_LABELS = {"running": "läuft", "success": "erfolgreich", "warning": "Warnung", "error": "Fehler"}
 TRIGGER_LABELS = {"schedule": "Zeitplan", "manual": "manuell", "dryrun": "Testlauf",
-                  "purge": "Bereinigung"}
+                  "purge": "Bereinigung", "full": "Vollabgleich", "webhook": "Webhook"}
 
 templates.env.filters["dt"] = fmt_dt
 templates.env.globals.update(
@@ -240,6 +248,7 @@ async def dashboard(request: Request):
         request, "dashboard.html",
         status=status_payload(), runs=db.list_runs(50), warnings=cfg.get("_warnings", []),
         target=cfg["sync"].get("target", "csv"), export=export_info(),
+        source_mode=cfg["superoffice"].get("source_mode"),
         flash=request.session.pop("flash", None),
     )
 
@@ -266,8 +275,10 @@ async def sync_run(request: Request):
     form = await request.form()
     check_csrf(request, form.get("csrf"))
     dry = form.get("dry_run") == "1"
-    if scheduler.trigger(dry_run=dry):
-        request.session["flash"] = ("ok", "Testlauf gestartet." if dry else "Synchronisation gestartet.")
+    full = form.get("full") == "1"
+    if scheduler.trigger(dry_run=dry, full=full):
+        request.session["flash"] = ("ok", "Testlauf gestartet." if dry else
+                                    "Vollabgleich gestartet." if full else "Synchronisation gestartet.")
     else:
         request.session["flash"] = ("warn", "Es läuft bereits eine Synchronisation.")
     return RedirectResponse("/", status_code=303)
@@ -294,6 +305,9 @@ def _config_view(request: Request, cfg: dict[str, Any], **extra: Any) -> HTMLRes
         request, "config.html", cfg=cfg, secret_set=secret_set, fields=THREECX_FIELDS,
         default_redirect=str(request.url_for("oauth_callback")), managed=db.count_mappings(),
         presets={m: preset(m) for m in ("selection", "archive")},
+        webhook_target=_webhook_target(cfg),
+        webhook_last=db.get_state("last_webhook_at"), webhook_last_event=db.get_state("last_webhook_event"),
+        full_last=db.get_state("last_full_at"), source_last=db.get_state("last_source_at"),
         flash=extra.pop("flash", None) or request.session.pop("flash", None), **extra,
     )
 
@@ -333,15 +347,22 @@ async def config_save(request: Request):
     s["normalize_numbers"] = on("sync_normalize_numbers")
     s["normalize_emails"] = on("sync_normalize_emails")
     s["skip_without_number"] = on("sync_skip_without_number")
+    s["incremental"] = on("sync_incremental")
+    s["full_sync_hours"] = _int(f("sync_full_sync_hours"), 24, 1, 720)
+
+    wh = cfg["webhook"]
+    wh["public_url"] = f("webhook_public_url").rstrip("/")
+    wh["delay_seconds"] = _int(f("webhook_delay_seconds"), 60, 5, 3600)
 
     so = cfg["superoffice"]
     for key in ("environment", "tenant", "webapi_url", "auth_mode", "client_id", "redirect_uri",
                 "source_mode", "selection_id", "archive_provider", "archive_filter", "key_column"):
         so[key] = f(f"superoffice_{key}")
-    so["page_size"] = _int(f("superoffice_page_size"), 500, 10, 2000)
+    so["page_size"] = clamp_page_size(f("superoffice_page_size") or PAGE_SIZE_DEFAULT)
     cfg["file"]["key_column"] = f("file_key_column")
     raw_cols = str(form.get("superoffice_columns", "")).replace("\n", ",")
     so["columns"] = [c.strip() for c in raw_cols.split(",") if c.strip()]
+    so["updated_columns"] = [c.strip() for c in f("superoffice_updated_columns").split(",") if c.strip()]
 
     t = cfg["threecx"]
     t["base_url"] = f("threecx_base_url").rstrip("/")
@@ -378,11 +399,18 @@ async def config_save(request: Request):
         errors.append("Mindestens eine Feldzuordnung ist erforderlich")
     if t["base_url"] and not t["base_url"].startswith(("http://", "https://")):
         errors.append("Die 3CX-URL muss mit https:// beginnen")
+    if wh["public_url"] and not wh["public_url"].startswith("https://"):
+        errors.append("Die öffentliche URL für Webhooks muss mit https:// beginnen")
+    if any(not re.fullmatch(r"[A-Za-z0-9_/.]+", c) for c in so["updated_columns"]):
+        errors.append("Ungültiger Spaltenname bei den Änderungsdatum-Spalten")
     if errors:
         cfg["_warnings"] = old.get("_warnings", [])
         return _config_view(request, cfg, flash=("err", " · ".join(errors)))
 
-    if old["superoffice"].get("key_column") != so["key_column"] and db.count_mappings():
+    if wh.get("webhook_id") and old["webhook"].get("public_url") != wh["public_url"]:
+        request.session["flash"] = (
+            "warn", "Gespeichert. Die öffentliche URL wurde geändert – bitte den Webhook neu registrieren.")
+    elif old["superoffice"].get("key_column") != so["key_column"] and db.count_mappings():
         request.session["flash"] = (
             "warn",
             "Gespeichert. Achtung: Die Schlüsselspalte wurde geändert – bestehende Zuordnungen "
@@ -423,6 +451,136 @@ async def test_superoffice(request: Request):
                for r in rows]
     return {"ok": True, "source": desc, "count": len(rows), "missing": missing,
             "columns": columns, "rows": rows, "preview": preview}
+
+
+# --- Webhooks (SuperOffice benachrichtigt über Änderungen statt Abfrage nach Zeitplan) -----------
+
+def _webhook_target(cfg: dict[str, Any]) -> str:
+    base = (cfg["webhook"].get("public_url") or "").rstrip("/")
+    return f"{base}{WEBHOOK_PATH}" if base else ""
+
+
+_webhook_rejected: dict[str, float] = {}
+
+
+@app.post(WEBHOOK_PATH)
+async def webhook_receive(request: Request):
+    """Empfängt Ereignisse von SuperOffice. Ohne gültige Signatur wird nichts ausgelöst."""
+    cfg = load_config()
+    secret_ = cfg["webhook"].get("secret") or ""
+    if not secret_:
+        raise HTTPException(404)
+    if int(request.headers.get("content-length") or 0) > WEBHOOK_MAX_BYTES:
+        raise HTTPException(413)
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > WEBHOOK_MAX_BYTES:
+            raise HTTPException(413)
+    signature = request.headers.get("X-SuperOffice-Signature", "")
+    if not signature or not hmac.compare_digest(signature, webhook_signature(secret_, body)):
+        ip = _client_ip(request)
+        if time.time() - _webhook_rejected.get(ip, 0) > 600:
+            _webhook_rejected[ip] = time.time()
+            log.warning("Webhook mit ungültiger Signatur von %s abgewiesen", ip)
+        raise HTTPException(401)
+    try:
+        data = json.loads(body or b"{}")
+    except ValueError:
+        raise HTTPException(400) from None
+    event = str(data.get("Event") or request.headers.get("X-SuperOffice-Event") or "")
+    if event.lower() == "test" or request.headers.get("X-Hook-Test"):
+        return {"ok": True}  # Prüfaufruf von SuperOffice bei der Registrierung
+    tenant = (cfg["superoffice"].get("tenant") or "").strip().lower()
+    ctx = str(data.get("ContextIdentifier") or "").strip().lower()
+    if tenant and ctx and ctx != tenant:
+        log.warning("Webhook für fremden Mandanten %s ignoriert", ctx)
+        return {"ok": True}
+    if event in WEBHOOK_EVENTS and cfg["webhook"].get("enabled"):
+        db.set_state(last_webhook_at=db.now_iso(), last_webhook_event=f"{event} {data.get('PrimaryKey', '')}".strip())
+        scheduler.notify_change(int(cfg["webhook"].get("delay_seconds") or 60))
+    return {"ok": True}
+
+
+def _so_client(cfg: dict[str, Any]) -> SuperOfficeClient:
+    from .config import update_secret
+    return SuperOfficeClient(cfg["superoffice"],
+                             on_new_refresh_token=lambda t: update_secret("superoffice", "refresh_token", t))
+
+
+@app.post("/webhook/register")
+async def webhook_register(request: Request):
+    require_user(request)
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    cfg = load_config()
+    wh = cfg["webhook"]
+    target = _webhook_target(cfg)
+    if not target:
+        request.session["flash"] = ("err", "Bitte zuerst die öffentliche URL eintragen und speichern.")
+        return RedirectResponse("/config#webhook", status_code=303)
+    so = _so_client(cfg)
+    if wh.get("webhook_id"):  # alten Webhook ersetzen
+        try:
+            await so.delete_webhook(wh["webhook_id"])
+        except (SuperOfficeError, ValueError) as exc:
+            log.warning("Alter Webhook %s konnte nicht gelöscht werden: %s", wh["webhook_id"], exc)
+    # Secret vorab speichern: SuperOffice schickt bei der Registrierung sofort ein signiertes Test-Ereignis
+    wh.update(secret=secrets.token_urlsafe(32), webhook_id="", enabled=False)
+    save_config(cfg)
+    try:
+        data = await so.create_webhook("3CX-Telefonbuch-Sync", target, wh["secret"])
+    except Exception as exc:  # noqa: BLE001
+        wh["secret"] = ""
+        save_config(cfg)
+        request.session["flash"] = ("err", f"Webhook konnte nicht registriert werden: {exc}")
+        return RedirectResponse("/config#webhook", status_code=303)
+    wh.update(webhook_id=str(data.get("WebhookId") or data.get("webhookId")), enabled=True)
+    save_config(cfg)
+    request.session["flash"] = ("ok", f"Webhook registriert (ID {wh['webhook_id']}). Änderungen in SuperOffice "
+                                      "lösen jetzt automatisch einen Abgleich aus.")
+    return RedirectResponse("/config#webhook", status_code=303)
+
+
+@app.post("/webhook/unregister")
+async def webhook_unregister(request: Request):
+    require_user(request)
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    cfg = load_config()
+    wh = cfg["webhook"]
+    msg = ("ok", "Webhook entfernt.")
+    if wh.get("webhook_id"):
+        try:
+            await _so_client(cfg).delete_webhook(wh["webhook_id"])
+        except (SuperOfficeError, ValueError) as exc:
+            msg = ("warn", f"Lokal deaktiviert, in SuperOffice aber nicht gelöscht ({exc}) – "
+                           "ggf. unter Einstellungen und Verwaltung → Webhooks entfernen.")
+    wh.update(secret="", webhook_id="", enabled=False)
+    save_config(cfg)
+    request.session["flash"] = msg
+    return RedirectResponse("/config#webhook", status_code=303)
+
+
+@app.post("/api/test/webhook")
+async def test_webhook(request: Request):
+    require_user(request)
+    check_csrf(request, request.headers.get("X-CSRF-Token"))
+    cfg = load_config()
+    wh = cfg["webhook"]
+    if not wh.get("webhook_id"):
+        return {"ok": False, "error": "Es ist kein Webhook registriert."}
+    try:
+        data = await _so_client(cfg).get_webhook(wh["webhook_id"])
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc)}
+    g = lambda k: data.get(k, data.get(k[0].lower() + k[1:]))  # noqa: E731
+    state = g("State")
+    return {"ok": True, "state": WEBHOOK_STATES.get(state, str(state)), "active": state in (1, "Active"),
+            "target": g("TargetUrl"), "events": g("Events") or [], "calls": g("TotalCalls"),
+            "errors": g("TotalErrors"), "consecutive": g("ConsecutiveErrors"), "last_error": g("LastError"),
+            "last_received": fmt_dt(db.get_state("last_webhook_at")) if db.get_state("last_webhook_at") else "–",
+            "last_event": db.get_state("last_webhook_event")}
 
 
 # --- Datei-Import ----------------------------------------------------------------------------

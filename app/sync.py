@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from . import db
@@ -14,7 +14,7 @@ from .config import update_secret
 from .export3cx import PART_SIZE, write_export
 from .importfile import ImportError_, current_file, read_rows
 from .settings import settings
-from .superoffice import SuperOfficeClient, get_column
+from .superoffice import SuperOfficeClient, SuperOfficeError, get_column
 from .threecx import ThreeCXClient, ThreeCXError
 
 THREECX_FIELDS = [
@@ -129,11 +129,65 @@ def composite_key(data: dict[str, str]) -> str:
     return "name:" + "|".join(parts) if any(parts) else ""
 
 
+def source_fingerprint(so_cfg: dict[str, Any]) -> str:
+    """Ändert sich, sobald sich die Abfrage ändert – dann ist der gespeicherte Datenstand ungültig."""
+    relevant = {k: so_cfg.get(k) for k in (
+        "environment", "tenant", "webapi_url", "source_mode", "selection_id", "archive_provider",
+        "archive_filter", "columns", "key_column", "updated_columns")}
+    return hashlib.sha256(json.dumps(relevant, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _parse_utc(value: str) -> datetime | None:
+    try:
+        dt = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+class _NeedFull(Exception):
+    pass
+
+
+async def _fetch_changes(so: SuperOfficeClient, so_cfg: dict[str, Any], key_col: str,
+                         since: datetime, log: RunLogger | None) -> list[dict[str, Any]]:
+    """Änderungsabruf: nur die Schlüssel aller Mitglieder (für Zu- und Abgänge) plus die vollständigen
+    Datensätze, deren Person oder Firma seit dem letzten Abruf geändert wurde."""
+    cols = [c.strip() for c in so_cfg.get("updated_columns") or [] if c.strip()]
+    if not cols or any(not re.fullmatch(r"[A-Za-z0-9_/.]+", c) for c in cols):
+        raise _NeedFull("keine gültigen Änderungsdatum-Spalten konfiguriert")
+    snapshot = db.get_source_rows()
+    # Die Änderungsdaten sind reine Datumswerte -> ab dem Vortag des letzten Abrufs laden (lieber etwas mehr)
+    day = (since.astimezone(settings.tz).date() - timedelta(days=1)).isoformat()
+    condition = " or ".join(f"{c} after '{day}'" for c in cols)
+
+    key_rows = await so.fetch_rows(columns=[key_col])
+    keys = list(dict.fromkeys(k for k in (get_column(r, key_col) for r in key_rows) if k))
+    changed = {get_column(r, key_col): r for r in await so.fetch_rows(extra_filter=condition)}
+    changed.pop("", None)
+
+    missing = [k for k in keys if k not in snapshot and k not in changed]
+    if missing:
+        raise _NeedFull(f"{len(missing)} neue Mitglieder ohne Änderung seit {day}")
+    removed = len(set(snapshot) - set(keys))
+    fresh = sum(1 for k in keys if k in changed)
+    if log:
+        log.info(f"Änderungsabruf: {len(keys)} Mitglieder, davon {fresh} neu/geändert seit {day}, "
+                 f"{removed} nicht mehr enthalten – übrige Daten aus dem gespeicherten Stand")
+    return [changed.get(k) or snapshot[k] for k in keys]
+
+
 async def load_source(cfg: dict[str, Any], log: RunLogger | None = None,
-                      max_rows: int | None = None) -> tuple[list[dict[str, Any]], str, str]:
+                      max_rows: int | None = None, full: bool = False,
+                      persist: bool = False) -> tuple[list[dict[str, Any]], str, str]:
     """Liest die Quelldaten. Liefert (zeilen, schlüsselspalte, beschreibung);
-    schlüsselspalte "" bedeutet: zusammengesetzter Schlüssel."""
+    schlüsselspalte "" bedeutet: zusammengesetzter Schlüssel.
+
+    Bei SuperOffice wird – sofern aktiviert und ein gültiger gespeicherter Stand vorliegt – nur ein
+    Änderungsabruf gemacht; sonst (oder mit full=True) wird alles geladen. persist=True speichert den
+    neuen Stand für den nächsten Änderungsabruf."""
     so_cfg = cfg["superoffice"]
+    sync_cfg = cfg["sync"]
     mode = so_cfg.get("source_mode")
     if mode == "file":
         path = current_file()
@@ -145,15 +199,62 @@ async def load_source(cfg: dict[str, Any], log: RunLogger | None = None,
     so = SuperOfficeClient(
         so_cfg, on_new_refresh_token=lambda t: update_secret("superoffice", "refresh_token", t)
     )
+    key_col = (so_cfg.get("key_column") or "personId").strip()
     desc = (f"SuperOffice-Selektion {so_cfg.get('selection_id')}" if mode == "selection"
             else f"SuperOffice-Archiv {so_cfg.get('archive_provider')}")
+    if max_rows:  # Verbindungstest
+        return await so.fetch_rows(max_rows=max_rows), key_col, desc
+
+    started = datetime.now(timezone.utc)
+    fingerprint = source_fingerprint(so_cfg)
+    last_full = _parse_utc(db.get_state("last_full_at"))
+    last_source = _parse_utc(db.get_state("last_source_at"))
+    max_age = timedelta(hours=max(1, int(sync_cfg.get("full_sync_hours") or 24)))
+    reason = ""
+    if full:
+        reason = "manuell angefordert"
+    elif not sync_cfg.get("incremental", True):
+        reason = "Änderungsabruf ist deaktiviert"
+    elif db.get_state("source_fingerprint") != fingerprint or not last_full or not last_source:
+        reason = "noch kein gültiger gespeicherter Stand"
+    elif started - last_full >= max_age:
+        reason = f"letzter Vollabruf älter als {max_age.total_seconds() / 3600:.0f} h"
+
+    if not reason:
+        if log:
+            log.info(f"Lese Änderungen aus {desc} …")
+        try:
+            rows = await _fetch_changes(so, so_cfg, key_col, last_source, log)
+            if persist:
+                db.replace_source_rows(_by_key(rows, key_col), last_source_at=started.isoformat())
+            return rows, key_col, f"{desc} (Änderungsabruf)"
+        except _NeedFull as exc:
+            reason = str(exc)
+        except SuperOfficeError as exc:
+            reason = f"Änderungsabruf fehlgeschlagen: {exc}"
+            if log:
+                log.warn(reason)
+
     if log:
-        log.info(f"Lese Daten aus {desc} …")
-    rows = await so.fetch_rows(max_rows=max_rows)
-    return rows, (so_cfg.get("key_column") or "personId").strip(), desc
+        log.info(f"Lese alle Daten aus {desc} (Vollabruf: {reason}) …")
+    rows = await so.fetch_rows()
+    if persist:
+        db.replace_source_rows(_by_key(rows, key_col), source_fingerprint=fingerprint,
+                               last_full_at=started.isoformat(), last_source_at=started.isoformat())
+    return rows, key_col, desc
 
 
-async def run_sync(cfg: dict[str, Any], log: RunLogger, dry_run: bool = False) -> tuple[str, str]:
+def _by_key(rows: list[dict[str, Any]], key_col: str) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        k = get_column(r, key_col)
+        if k:
+            out[k] = r
+    return out
+
+
+async def run_sync(cfg: dict[str, Any], log: RunLogger, dry_run: bool = False,
+                   full: bool = False) -> tuple[str, str]:
     """Führt eine Synchronisation aus. Liefert (status, meldung)."""
     s = log.stats
     sync_cfg = cfg["sync"]
@@ -165,7 +266,7 @@ async def run_sync(cfg: dict[str, Any], log: RunLogger, dry_run: bool = False) -
         log.info("Testlauf: es werden keine Änderungen in 3CX vorgenommen")
 
     # 1. Quelle lesen
-    rows, key_col, desc = await load_source(cfg, log)
+    rows, key_col, desc = await load_source(cfg, log, full=full, persist=not dry_run)
     s["source_count"] = len(rows)
     log.info(f"{len(rows)} Datensätze gelesen ({desc})")
     if not key_col:

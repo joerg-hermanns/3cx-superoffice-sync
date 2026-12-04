@@ -56,6 +56,13 @@
         E-Mail-Adressen bereinigen („Max Muster &lt;max@firma.de&gt;“ → „max@firma.de“)</label>
       <label class="check"><input type="checkbox" name="sync_skip_without_number" {% if cfg.sync.skip_without_number %}checked{% endif %}>
         Kontakte ohne Rufnummer überspringen</label>
+      <label class="check" data-src="selection archive"><input type="checkbox" name="sync_incremental" {% if cfg.sync.incremental %}checked{% endif %}>
+        Nur neue und geänderte Datensätze aus SuperOffice laden (Änderungsabruf)</label>
+      <label data-src="selection archive">Vollabgleich spätestens alle (Stunden)
+        <input type="number" name="sync_full_sync_hours" min="1" max="720" value="{{ cfg.sync.full_sync_hours }}">
+        <small>Zur Sicherheit wird regelmäßig alles neu geladen.
+          Letzter Vollabruf: {{ full_last | dt }} · letzter Abruf: {{ source_last | dt }}</small>
+      </label>
     </div>
     <p class="muted small" data-target="api">Nur Kontakte, die diese App selbst angelegt hat, werden geändert oder gelöscht. Manuell gepflegte 3CX-Kontakte bleiben unberührt.</p>
     <p class="muted small" data-target="csv">Bei jedem Lauf (automatisch oder manuell) wird die Importdatei neu erzeugt; herunterladen auf der Statusseite.</p>
@@ -146,8 +153,9 @@
       <label data-src="archive">OData-Filter ($filter)
         <input type="text" name="superoffice_archive_filter" value="{{ cfg.superoffice.archive_filter }}" placeholder="z. B. personContact/category eq 'Kunde'">
       </label>
-      <label data-src="archive">Seitengröße
-        <input type="number" name="superoffice_page_size" min="10" max="2000" value="{{ cfg.superoffice.page_size }}">
+      <label data-src="selection archive">Seitengröße (Datensätze pro Abruf)
+        <input type="number" name="superoffice_page_size" min="1000" max="5000" step="100" value="{{ [cfg.superoffice.page_size or 1000, 1000] | max }}">
+        <small>Abruf seitenweise mit <code>$top</code>/<code>$skip</code>, sortiert nach der Schlüsselspalte. SuperOffice empfiehlt mindestens 1000.</small>
       </label>
       <label data-src="selection archive">Schlüsselspalte (eindeutige ID)
         <input type="text" name="superoffice_key_column" value="{{ cfg.superoffice.key_column }}">
@@ -157,9 +165,46 @@
         <small>Die Spaltennamen unterscheiden sich je nach Quelle – bei einer Selektion heißt der Firmenname z. B. <code>name</code>,
           im Archiv „Person“ dagegen <code>personContact/name</code>.</small>
       </label>
+      <label class="span2" data-src="selection archive">Spalten mit dem Änderungsdatum (für den Änderungsabruf, kommagetrennt)
+        <input type="text" name="superoffice_updated_columns" id="so_updated_columns" spellcheck="false"
+               value="{{ cfg.superoffice.updated_columns | join(', ') }}">
+        <small>Änderungsdatum der Person und der Firma. Selektion: <code>personUpdatedDate, updatedDate</code>,
+          Archiv „Person“: <code>personUpdatedDate, personContact/updatedDate</code>.</small>
+      </label>
       <div class="span2" data-src="selection archive">
         <button type="button" id="apply_preset">Standardspalten und -zuordnung für diese Quelle einsetzen</button>
         <small class="muted">Überschreibt Spalten, Schlüsselspalte und Feldzuordnung im Formular – danach „Speichern“.</small>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="webhook" data-src="selection archive">
+    <h2>SuperOffice – Webhook (Benachrichtigung bei Änderungen)</h2>
+    <p class="muted small">Statt nur nach Zeitplan nachzusehen, meldet SuperOffice geänderte Personen und Firmen sofort;
+      der Abgleich startet dann nach kurzer Wartezeit. Voraussetzungen: Diese App ist unter einer <b>öffentlichen HTTPS-Adresse
+      mit gültigem Zertifikat</b> erreichbar (z. B. über den Reverse Proxy), und die SuperOffice-Anwendung hat Zugriff auf Webhooks
+      (muss bei SuperOffice beantragt werden). Für Selektionen gibt es keine Ereignisse – wer neu in eine statische
+      Selektion aufgenommen wird, erkennt weiterhin der Zeitplan; dessen Intervall kann aber deutlich länger sein.</p>
+    <div class="grid">
+      <label>Öffentliche URL dieser App
+        <input type="text" name="webhook_public_url" value="{{ cfg.webhook.public_url }}" placeholder="https://sync.firma.de">
+        <small>{% if webhook_target %}SuperOffice ruft <code>{{ webhook_target }}</code> auf.{% else %}Basis-URL ohne Pfad.{% endif %}</small>
+      </label>
+      <label>Wartezeit nach einem Ereignis (Sekunden)
+        <input type="number" name="webhook_delay_seconds" min="5" max="3600" value="{{ cfg.webhook.delay_seconds }}">
+        <small>Weitere Änderungen in dieser Zeit werden gesammelt und in einem Lauf abgeglichen.</small>
+      </label>
+      <div class="span2">
+        <div class="field-label">Status</div>
+        <p>{% if cfg.webhook.webhook_id %}<span class="badge success">registriert (ID {{ cfg.webhook.webhook_id }})</span>{% else %}<span class="badge muted">nicht registriert</span>{% endif %}
+          {% if webhook_last %}<span class="muted small">Letztes Ereignis: {{ webhook_last | dt }} ({{ webhook_last_event }})</span>{% endif %}</p>
+        <button type="submit" form="wh_register" {% if not cfg.webhook.public_url %}disabled title="Zuerst öffentliche URL speichern"{% endif %}>
+          {% if cfg.webhook.webhook_id %}Webhook neu registrieren{% else %}Webhook bei SuperOffice registrieren{% endif %}</button>
+        {% if cfg.webhook.webhook_id %}
+        <button type="button" data-test="webhook">Webhook-Status abfragen</button>
+        <button type="submit" form="wh_unregister" class="danger-btn">Webhook entfernen</button>
+        {% endif %}
+        <small class="block muted">Registrieren verwendet die <b>gespeicherte</b> URL. SuperOffice prüft die Adresse dabei sofort mit einem Testaufruf.</small>
       </div>
     </div>
   </section>
@@ -206,6 +251,10 @@
     <span class="muted small">Tests verwenden die <b>gespeicherte</b> Konfiguration.</span>
   </div>
 </form>
+
+<form method="post" action="/webhook/register" id="wh_register" hidden><input type="hidden" name="csrf" value="{{ csrf }}"></form>
+<form method="post" action="/webhook/unregister" id="wh_unregister" hidden
+      onsubmit="return confirm('Webhook in SuperOffice löschen?')"><input type="hidden" name="csrf" value="{{ csrf }}"></form>
 
 <section class="card" id="testresult" hidden>
   <h2>Testergebnis</h2>

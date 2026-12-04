@@ -28,23 +28,30 @@ class Scheduler:
         self.running = False
         self.current_run_id: int | None = None
         self.next_run: float | None = None
+        self.webhook_due: float | None = None  # Zeitpunkt des Abgleichs nach Webhook-Ereignissen
         self._wake = asyncio.Event()
         self._tasks: set[asyncio.Task] = set()
 
     def wake(self) -> None:
         self._wake.set()
 
-    def trigger(self, dry_run: bool = False, purge: bool = False) -> bool:
+    def trigger(self, dry_run: bool = False, purge: bool = False, full: bool = False) -> bool:
         if self.running:
             return False
         self.running = True  # sofort belegen, um Doppelstarts zu verhindern
-        kind = "purge" if purge else ("dryrun" if dry_run else "manual")
-        task = asyncio.create_task(self._run(kind, dry_run))
+        kind = "purge" if purge else ("dryrun" if dry_run else ("full" if full else "manual"))
+        task = asyncio.create_task(self._run(kind, dry_run, full))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return True
 
-    async def _run(self, trigger: str, dry_run: bool) -> None:
+    def notify_change(self, delay_seconds: int) -> None:
+        """Webhook-Ereignis: Abgleich nach kurzer Wartezeit (weitere Ereignisse werden gesammelt)."""
+        if self.webhook_due is None:
+            self.webhook_due = time.time() + max(5, delay_seconds)
+        self._wake.set()
+
+    async def _run(self, trigger: str, dry_run: bool, full: bool = False) -> None:
         self.running = True
         run_id = db.create_run(trigger)
         self.current_run_id = run_id
@@ -53,7 +60,7 @@ class Scheduler:
             if trigger == "purge":
                 status, message = await run_purge(load_config(), logger)
             else:
-                status, message = await run_sync(load_config(), logger, dry_run)
+                status, message = await run_sync(load_config(), logger, dry_run, full)
         except Exception as exc:  # noqa: BLE001
             log.exception("Synchronisation fehlgeschlagen")
             logger.error(f"Abbruch: {exc}")
@@ -70,6 +77,10 @@ class Scheduler:
         while True:
             try:
                 cfg = load_config()["sync"]
+                if self.webhook_due is not None and time.time() >= self.webhook_due and not self.running:
+                    self.webhook_due = None  # Ereignisse während des Laufs setzen einen neuen Termin
+                    await self._run("webhook", False)
+                    continue
                 if cfg.get("enabled"):
                     interval = max(5, int(cfg.get("interval_minutes", 60))) * 60
                     base = _ts(db.last_finished_at()) or self.started
@@ -81,6 +92,8 @@ class Scheduler:
                 else:
                     self.next_run = None
                     timeout = 60.0
+                if self.webhook_due is not None:
+                    timeout = max(1.0, min(timeout, self.webhook_due - time.time()))
                 self._wake.clear()
                 try:
                     await asyncio.wait_for(self._wake.wait(), timeout)

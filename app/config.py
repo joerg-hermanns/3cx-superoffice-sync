@@ -25,9 +25,11 @@ _COMMON_PERSON = {
 }
 PRESETS: dict[str, dict[str, str]] = {
     "selection": {**_COMMON_PERSON, "company": "name", "email": "personEmail/emailAddress",
-                  "companyphone": "contactPhone/formattedNumber", "department": "department"},
+                  "companyphone": "contactPhone/formattedNumber", "department": "department",
+                  "updated": "personUpdatedDate,updatedDate"},
     "archive": {**_COMMON_PERSON, "company": "personContact/name", "email": "email/emailAddress",
-                "companyphone": "personContact/contactPhone/formattedNumber", "department": "personContact/department"},
+                "companyphone": "personContact/contactPhone/formattedNumber", "department": "personContact/department",
+                "updated": "personUpdatedDate,personContact/updatedDate"},
 }
 _PRESET_FIELDS = [("FirstName", "first"), ("LastName", "last"), ("CompanyName", "company"), ("Title", "title"),
                   ("Department", "department"), ("Email", "email"), ("Business", "direct"),
@@ -39,7 +41,8 @@ def preset(source_mode: str) -> dict[str, Any]:
     p = PRESETS.get(source_mode, PRESETS["selection"])
     columns = [p["id"]] + [p[k] for _, k in _PRESET_FIELDS]
     mapping = [{"field": f, "template": "{" + p[k] + "}"} for f, k in _PRESET_FIELDS]
-    return {"columns": columns, "mapping": mapping, "key_column": p["id"]}
+    return {"columns": columns, "mapping": mapping, "key_column": p["id"],
+            "updated_columns": p["updated"].split(",")}
 
 
 DEFAULT_COLUMNS = preset("selection")["columns"]
@@ -57,6 +60,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "normalize_numbers": True,
         "normalize_emails": True,
         "skip_without_number": True,
+        "incremental": True,  # nur neue/geänderte Datensätze aus SuperOffice laden
+        "full_sync_hours": 24,  # spätestens nach dieser Zeit wieder alles vollständig laden
     },
     "superoffice": {
         "environment": "online",  # sod | stage | online
@@ -75,7 +80,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "archive_filter": "",
         "columns": DEFAULT_COLUMNS,
         "key_column": "personId",
-        "page_size": 500,
+        # Spalten mit dem Änderungsdatum (Person, Firma) für den Änderungsabruf
+        "updated_columns": preset("selection")["updated_columns"],
+        "page_size": 1000,  # Datensätze pro Seite ($top), SuperOffice empfiehlt mind. 1000
     },
     "threecx": {
         "base_url": "",  # z.B. https://pbx.firma.de:5001
@@ -89,10 +96,18 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "uploaded_at": "",
         "rows": 0,
     },
+    "webhook": {
+        "enabled": False,
+        "public_url": "",  # öffentlich per HTTPS erreichbare Basis-URL dieser App, z. B. https://sync.firma.de
+        "secret": "",  # HMAC-Secret, wird bei der Registrierung erzeugt
+        "webhook_id": "",  # ID des in SuperOffice registrierten Webhooks
+        "delay_seconds": 60,  # Ereignisse sammeln, dann einmal abgleichen
+    },
     "mapping": DEFAULT_MAPPING,
 }
 
 SECRET_FIELDS: list[tuple[str, str]] = [
+    ("webhook", "secret"),
     ("superoffice", "client_secret"),
     ("superoffice", "system_user_token"),
     ("superoffice", "private_key"),

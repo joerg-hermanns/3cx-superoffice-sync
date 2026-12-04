@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import json
 import re
 import secrets
@@ -21,6 +23,28 @@ CLAIM_CTX = "http://schemes.superoffice.net/identity/ctx"
 CLAIM_SYSTEM_TOKEN = "http://schemes.superoffice.net/identity/system_token"
 TIMEOUT = httpx.Timeout(60.0, connect=15.0)
 MAX_PAGES = 2000
+PAGE_SIZE_DEFAULT, PAGE_SIZE_MIN, PAGE_SIZE_MAX = 1000, 1000, 5000
+# Für das Telefonbuch relevante Ereignisse. Für Änderungen an Selektionen selbst (Mitglied
+# hinzugefügt/entfernt) bietet SuperOffice keine Webhook-Ereignisse – dafür bleibt der Zeitplan nötig.
+WEBHOOK_EVENTS = ["person.created", "person.changed", "person.deleted",
+                  "contact.changed", "contact.deleted"]
+WEBHOOK_STATES = {0: "unbekannt", 1: "aktiv", 2: "gestoppt", 3: "zu viele Fehler (von SuperOffice deaktiviert)",
+                  "Unknown": "unbekannt", "Active": "aktiv", "Stopped": "gestoppt",
+                  "TooManyErrors": "zu viele Fehler (von SuperOffice deaktiviert)"}
+
+
+def webhook_signature(secret: str, body: bytes) -> str:
+    """X-SuperOffice-Signature: Base64(HMAC-SHA256(secret, roher Request-Body))."""
+    return base64.b64encode(hmac.new(secret.encode(), body, hashlib.sha256).digest()).decode()
+
+
+def clamp_page_size(value: Any) -> int:
+    """SuperOffice empfiehlt mindestens 1000 Datensätze pro Seite."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        n = PAGE_SIZE_DEFAULT
+    return max(PAGE_SIZE_MIN, min(n, PAGE_SIZE_MAX))
 
 
 class SuperOfficeError(Exception):
@@ -245,71 +269,109 @@ class SuperOfficeClient:
         else:
             raise SuperOfficeError("Web-API-URL konnte nicht ermittelt werden (Mandant angeben)")
 
-    async def _get(self, client: httpx.AsyncClient, url: str, params: dict | None = None) -> dict:
+    async def _request(self, client: httpx.AsyncClient, method: str, url: str,
+                       params: dict | None = None, json_body: Any = None) -> Any:
         for attempt in range(2):
             if self._headers is None or time.time() >= self._expires:
                 await self._authenticate(client)
             assert self._headers is not None and self.api_base is not None
             full = url if url.startswith("http") else urljoin(self.api_base, url)
-            resp = await client.get(
-                full,
-                params=params,
+            resp = await client.request(
+                method, full, params=params, json=json_body,
                 headers={**self._headers, "Accept": "application/json", "Accept-Language": "de"},
             )
             if resp.status_code == 401 and attempt == 0:
                 self._headers = None
                 continue
-            if resp.status_code != 200:
-                raise SuperOfficeError(f"GET {full} -> {resp.status_code}: {resp.text[:400]}")
+            if resp.status_code not in (200, 201, 204):
+                raise SuperOfficeError(f"{method} {full} -> {resp.status_code}: {resp.text[:400]}")
+            if resp.status_code == 204 or not resp.content:
+                return None
             try:
                 return resp.json()
             except ValueError as exc:
                 raise SuperOfficeError(f"Ungültige Antwort von {full}: {resp.text[:200]}") from exc
         raise SuperOfficeError("Anmeldung an SuperOffice fehlgeschlagen (401)")
 
+    async def _get(self, client: httpx.AsyncClient, url: str, params: dict | None = None) -> Any:
+        return await self._request(client, "GET", url, params=params)
+
+    # Webhooks ------------------------------------------------------------------------
+    async def create_webhook(self, name: str, target_url: str, secret: str) -> dict[str, Any]:
+        """Registriert einen Webhook. SuperOffice schickt dabei ein Test-Ereignis an target_url
+        und lehnt die Registrierung ab, wenn das nicht mit 200 beantwortet wird."""
+        body = {"Name": name, "Events": WEBHOOK_EVENTS, "TargetUrl": target_url, "Secret": secret,
+                "State": "Active", "Type": "webhook",
+                "Description": "Benachrichtigt den 3CX-Telefonbuch-Abgleich über geänderte Personen/Firmen"}
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+            data = await self._request(client, "POST", "v1/Webhook", json_body=body)
+        if not isinstance(data, dict) or not (data.get("WebhookId") or data.get("webhookId")):
+            raise SuperOfficeError("SuperOffice hat keine Webhook-ID zurückgegeben")
+        return data
+
+    async def get_webhook(self, webhook_id: str) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+            return await self._request(client, "GET", f"v1/Webhook/{int(webhook_id)}") or {}
+
+    async def delete_webhook(self, webhook_id: str) -> None:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+            await self._request(client, "DELETE", f"v1/Webhook/{int(webhook_id)}")
+
     # Datenabruf ---------------------------------------------------------------------
     async def fetch_rows(
         self,
         log: Callable[[str], Awaitable[None] | None] | None = None,
         max_rows: int | None = None,
+        columns: list[str] | None = None,
+        extra_filter: str = "",
     ) -> list[dict[str, Any]]:
+        """Liest alle Zeilen der Selektion bzw. Archiv-Abfrage.
+
+        Nach Empfehlung von SuperOffice: sortiert nach dem Primärschlüssel ($orderby) und
+        seitenweise mit $top/$skip (mind. 1000 Datensätze je Seite).
+        columns: abweichende Spaltenliste (z. B. nur Schlüssel + Änderungsdatum);
+        extra_filter: zusätzliche $filter-Bedingung (z. B. nur geänderte Datensätze)."""
         cfg = self.cfg
-        columns = [c.strip() for c in cfg.get("columns", []) if c.strip()]
         key_col = (cfg.get("key_column") or "personId").strip()
-        if key_col not in columns:
-            columns.insert(0, key_col)
-        page_size = max(10, min(int(cfg.get("page_size") or 500), 2000))
+        cols = [c.strip() for c in (columns if columns is not None else cfg.get("columns", [])) if c.strip()]
+        if key_col not in cols:
+            cols.insert(0, key_col)
+        page_size = clamp_page_size(cfg.get("page_size"))
+        if max_rows:
+            page_size = min(page_size, max_rows)
         mode = cfg.get("source_mode", "selection")
 
+        filters: list[str] = []
         if mode == "selection":
             sid = str(cfg.get("selection_id", "")).strip()
             if not sid.isdigit():
                 raise SuperOfficeError("Selektions-ID fehlt oder ist ungültig")
             path = f"v1/Selection/{sid}/Members"
-            params: dict[str, Any] = {"$select": ",".join(columns), "$mode": "SLIM"}
-            paged = False
         elif mode == "archive":
             provider = (cfg.get("archive_provider") or "").strip()
             if not re.fullmatch(r"[A-Za-z0-9_]+", provider):
                 raise SuperOfficeError("Archiv-Provider fehlt oder ist ungültig")
             path = f"v1/archive/{provider}"
-            params = {"$select": ",".join(columns), "$top": page_size, "$skip": 0}
             if (cfg.get("archive_filter") or "").strip():
-                params["$filter"] = cfg["archive_filter"].strip()
-            paged = True
+                filters.append(cfg["archive_filter"].strip())
         else:
             raise SuperOfficeError(f"Unbekannte Datenquelle: {mode}")
+        if extra_filter:
+            filters.append(extra_filter)
+
+        params: dict[str, Any] = {"$select": ",".join(cols), "$orderby": key_col,
+                                  "$top": page_size, "$skip": 0}
+        if mode == "selection":
+            params["$mode"] = "SLIM"
+        if filters:
+            params["$filter"] = " and ".join(f"({x})" if len(filters) > 1 else x for x in filters)
 
         rows: list[dict[str, Any]] = []
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-            url: str = path
-            current_params: dict | None = params
             for _ in range(MAX_PAGES):
-                data = await self._get(client, url, current_params)
-                page = data.get("value")
-                if page is None and isinstance(data, list):
-                    page = data
-                if page is None:
+                data = await self._get(client, path, params)
+                page = data.get("value") if isinstance(data, dict) else data
+                if not isinstance(page, list):
                     raise SuperOfficeError("Antwort enthält keine 'value'-Liste")
                 rows.extend(page)
                 if log:
@@ -318,14 +380,12 @@ class SuperOfficeClient:
                         await r
                 if max_rows and len(rows) >= max_rows:
                     return rows[:max_rows]
-                next_link = data.get("odata.nextLink") or data.get("@odata.nextLink")
-                if next_link and page:
-                    url, current_params = urljoin(self.api_base or "", next_link), None
-                elif paged and len(page) >= page_size:
-                    params["$skip"] += page_size
-                    url, current_params = path, params
-                else:
+                next_link = isinstance(data, dict) and (data.get("odata.nextLink") or data.get("@odata.nextLink"))
+                # Weiterblättern, solange volle Seiten kommen. Liefert der Server weniger als $top,
+                # aber einen nextLink (serverseitige Obergrenze), wird um die tatsächliche Anzahl weitergeschoben.
+                if not page or (len(page) < page_size and not next_link):
                     break
+                params["$skip"] += len(page)
             else:
                 raise SuperOfficeError("Zu viele Seiten – Abbruch")
         return rows

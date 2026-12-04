@@ -111,6 +111,45 @@ Die abzurufenden Spalten und die Feldzuordnung sind frei konfigurierbar. In der 
 Platzhalter verwendet, z. B. `{firstName} {lastName}` oder `{personContact/name}`.
 Mit **„SuperOffice testen“** sehen Sie die tatsächlich gelieferten Spalten und eine Vorschau der 3CX-Kontakte.
 
+### Abruf nach den Empfehlungen von SuperOffice
+
+- **Sortiert und seitenweise:** Jeder Abruf ist nach der Schlüsselspalte sortiert (`$orderby=personId`) und wird
+  mit `$top`/`$skip` in Seiten zu mindestens 1000 Datensätzen geladen (*Seitengröße*, 1000–5000).
+- **Nur Änderungen laden (Änderungsabruf, Standard: an):** Die App speichert den zuletzt geladenen Stand in `data/`.
+  Danach werden nur noch
+  1. die Schlüssel aller Mitglieder (eine Spalte, für Zu- und Abgänge) und
+  2. die vollständigen Datensätze, deren Person oder Firma seit dem letzten Abruf geändert wurde
+     (`personUpdatedDate`/`updatedDate`, Filter `… after 'Datum'`) geladen.
+  Da SuperOffice das Änderungsdatum nur tagesgenau liefert, wird ab dem Vortag des letzten Abrufs geladen.
+- **Vollabruf** (alles neu laden) erfolgt automatisch beim ersten Lauf, nach Änderungen an der Abfrage, wenn neue
+  Mitglieder ohne Änderungsdatum auftauchen (z. B. zu einer statischen Selektion hinzugefügt), wenn SuperOffice den
+  Filter ablehnt, und spätestens alle *n* Stunden (Standard 24) zur Sicherheit. Auf der Statusseite gibt es
+  zusätzlich den Knopf **„Vollabgleich“**.
+
+### Webhook statt Abfrage nach Zeitplan
+
+Optional benachrichtigt SuperOffice die App bei neuen, geänderten oder gelöschten Personen und Firmen
+(`person.created/changed/deleted`, `contact.changed/deleted`). Die App sammelt die Ereignisse eine kurze Wartezeit lang
+(Standard 60 s) und startet dann einen Änderungsabruf.
+
+Voraussetzungen:
+- Die App ist unter einer **öffentlichen HTTPS-Adresse mit gültigem Zertifikat** erreichbar. Es genügt, nur den Pfad
+  `/webhook/superoffice` (POST) über den Reverse Proxy freizugeben. Dieser Pfad ist von der Zugriffsliste ausgenommen,
+  weil SuperOffice von wechselnden Adressen aufruft; jede Anfrage wird stattdessen über die HMAC-SHA256-Signatur
+  (`X-SuperOffice-Signature`) mit einem nur der App und SuperOffice bekannten Secret geprüft. Ohne registrierten
+  Webhook antwortet der Pfad mit 404.
+- Die SuperOffice-Anwendung hat Zugriff auf Webhooks. Laut SuperOffice ist das in CRM Online nicht standardmäßig
+  freigeschaltet und muss für die Anwendung **beantragt** werden.
+
+Einrichtung: *Konfiguration → SuperOffice – Webhook* → öffentliche URL (z. B. `https://sync.firma.de`) eintragen →
+**Speichern** → **„Webhook bei SuperOffice registrieren“**. SuperOffice schickt dabei sofort einen Testaufruf; schlägt
+der fehl, wird die Registrierung abgelehnt. Mit **„Webhook-Status abfragen“** sehen Sie Zustand, Aufrufe und Fehler.
+Nach 9 Fehlschlägen in Folge deaktiviert SuperOffice den Webhook – dann erneut registrieren.
+
+Für Selektionen selbst gibt es keine Webhook-Ereignisse. Wer in eine **statische** Selektion aufgenommen oder daraus
+entfernt wird, erkennt deshalb weiterhin nur der Zeitplan – dessen Intervall kann mit Webhook aber deutlich länger
+sein (z. B. alle paar Stunden).
+
 ## Alternative ohne SuperOffice-API: Datei-Import
 
 Wenn (noch) keine registrierte SuperOffice-Anwendung vorhanden ist:
@@ -167,7 +206,7 @@ Verwendete 3CX-Felder: `FirstName`, `LastName`, `CompanyName`, `Title`, `Departm
 ## Betrieb
 
 - *Status*: aktueller Zustand, nächster Lauf, Historie der letzten 50 Läufe (Klick zeigt das Protokoll)
-- *Jetzt synchronisieren* / *Testlauf* startet einen Lauf sofort
+- *Jetzt synchronisieren* / *Testlauf* startet einen Lauf sofort, *Vollabgleich* lädt dabei alles neu aus SuperOffice
 - Logs des Containers: `docker compose logs -f`
 - Update: `git pull && docker compose build && docker compose up -d`
 

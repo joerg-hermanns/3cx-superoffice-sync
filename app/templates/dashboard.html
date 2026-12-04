@@ -73,6 +73,14 @@
     <button type="submit" {% if status.running %}disabled{% endif %}
             title="Liest beide Systeme und protokolliert, was geändert würde – ohne Änderungen in 3CX">Testlauf (ohne Änderungen)</button>
   </form>
+  {% if source_mode != "file" %}
+  <form method="post" action="/sync/run" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="full" value="1">
+    <button type="submit" {% if status.running %}disabled{% endif %}
+            title="Lädt alle Datensätze neu aus SuperOffice statt nur die Änderungen">Vollabgleich</button>
+  </form>
+  {% endif %}
 </section>
 
 <section class="card">

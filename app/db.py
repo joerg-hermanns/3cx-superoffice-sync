@@ -1,6 +1,7 @@
 """SQLite: Synchronisationsläufe (Historie) und Zuordnung SuperOffice -> 3CX."""
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 from datetime import datetime, timezone
@@ -36,6 +37,15 @@ CREATE TABLE IF NOT EXISTS contacts (
     hash TEXT NOT NULL,
     display TEXT DEFAULT '',
     updated_at TEXT NOT NULL
+);
+-- Letzter Stand der Quelldaten (für den Änderungsabruf: nur neue/geänderte Datensätze laden)
+CREATE TABLE IF NOT EXISTS source_rows (
+    so_key TEXT PRIMARY KEY,
+    row TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
 );
 """
 
@@ -165,3 +175,47 @@ def delete_mapping(so_key: str) -> None:
 def count_mappings() -> int:
     with _lock:
         return int(_db().execute("SELECT COUNT(*) FROM contacts").fetchone()[0])
+
+
+# --- Quelldaten-Stand und Zustandswerte -------------------------------------------
+
+def get_state(key: str, default: str = "") -> str:
+    with _lock:
+        row = _db().execute("SELECT value FROM state WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else default
+
+
+def set_state(**values: str) -> None:
+    with _lock:
+        c = _db()
+        c.executemany("INSERT INTO state (key, value) VALUES (?, ?) "
+                      "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                      [(k, str(v)) for k, v in values.items()])
+        c.commit()
+
+
+def get_source_rows() -> dict[str, dict[str, Any]]:
+    with _lock:
+        rows = _db().execute("SELECT so_key, row FROM source_rows").fetchall()
+        return {r["so_key"]: json.loads(r["row"]) for r in rows}
+
+
+def replace_source_rows(rows: dict[str, dict[str, Any]], **state: str) -> None:
+    """Ersetzt den gespeicherten Quelldaten-Stand atomar (zusammen mit Zustandswerten)."""
+    with _lock:
+        c = _db()
+        with c:
+            c.execute("DELETE FROM source_rows")
+            c.executemany("INSERT INTO source_rows (so_key, row) VALUES (?, ?)",
+                          [(k, json.dumps(v, ensure_ascii=False)) for k, v in rows.items()])
+            c.executemany("INSERT INTO state (key, value) VALUES (?, ?) "
+                          "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                          [(k, str(v)) for k, v in state.items()])
+
+
+def clear_source_rows() -> None:
+    with _lock:
+        c = _db()
+        with c:
+            c.execute("DELETE FROM source_rows")
+            c.execute("DELETE FROM state WHERE key IN ('source_fingerprint', 'last_full_at', 'last_source_at')")
