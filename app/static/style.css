@@ -146,3 +146,12 @@ pre.log {
   .grid { grid-template-columns: 1fr; }
   table.mapping td:first-child { width: 40%; }
 }
+
+/* Tabs (Konfiguration) – ohne JavaScript werden alle Bereiche untereinander angezeigt */
+.tabs { display: none; }
+.has-tabs .tabs { display: flex; gap: 2px; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin-bottom: 18px; }
+.has-tabs .tabs a { padding: 9px 14px; color: var(--muted); font-weight: 500; text-decoration: none;
+  border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.has-tabs .tabs a:hover { color: var(--text); }
+.has-tabs .tabs a.current { color: var(--primary); border-bottom-color: var(--primary); }
+.has-tabs [data-tab]:not(.tab-on) { display: none !important; }

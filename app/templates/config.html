@@ -21,22 +21,34 @@
 <div class="flash flash-err">{{ w }} – bitte das Secret neu eingeben.</div>
 {% endfor %}
 
+<div data-tabs>
+<nav class="tabs" aria-label="Bereiche der Konfiguration">
+  <a href="#sync">Synchronisation</a><a href="#quelle">Datenquelle</a><a href="#superoffice">SuperOffice-Anmeldung</a><a href="#zuordnung">Feldzuordnung</a><a href="#protokoll">Protokoll</a>
+</nav>
+
 <form method="post" action="/config" id="cfgform" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf }}">
 
-  <section class="card">
-    <h2>Synchronisation</h2>
+  <section class="card" data-tab="sync">
+    <h2>Zeitplan</h2>
+    <div class="grid">
+      <label class="check"><input type="checkbox" name="sync_enabled" {% if cfg.sync.enabled %}checked{% endif %}>
+        Automatische Synchronisation aktiv</label>
+      <label>Intervall (Minuten)
+        <input type="number" name="sync_interval_minutes" min="5" max="10080" value="{{ cfg.sync.interval_minutes }}">
+      </label>
+    </div>
+    <p class="muted small" data-src="selection archive">Mit registriertem Webhook (Tab „SuperOffice-Anmeldung“) startet ein Abgleich zusätzlich bei jeder Änderung in SuperOffice; das Intervall kann dann länger sein.</p>
+  </section>
+
+  <section class="card" data-tab="sync">
+    <h2>Ziel</h2>
     <div class="grid">
       <label class="span2">Ziel
         <select name="sync_target" id="sync_target">
           <option value="csv" {% if cfg.sync.target == "csv" %}selected{% endif %}>Importdatei (CSV) erzeugen – zum manuellen Import in 3CX</option>
           <option value="api" {% if cfg.sync.target == "api" %}selected{% endif %}>Direkt in 3CX schreiben (3CX Configuration API – nur mit entsprechender Lizenz)</option>
         </select>
-      </label>
-      <label class="check"><input type="checkbox" name="sync_enabled" {% if cfg.sync.enabled %}checked{% endif %}>
-        Automatische Synchronisation aktiv</label>
-      <label>Intervall (Minuten)
-        <input type="number" name="sync_interval_minutes" min="5" max="10080" value="{{ cfg.sync.interval_minutes }}">
       </label>
       <label class="check" data-target="csv"><input type="checkbox" name="sync_csv_split" id="csv_split" {% if cfg.sync.csv_split %}checked{% endif %}>
         Zusätzlich Teildateien erzeugen (große Dateien können den 3CX-Import hängen lassen)</label>
@@ -50,12 +62,83 @@
         <input type="number" name="sync_max_delete_percent" min="0" max="100" value="{{ cfg.sync.max_delete_percent }}">
         <small>Wird die Grenze überschritten (z. B. weil die Liste versehentlich leer ist), wird nicht gelöscht.</small>
       </label>
-      <label class="check"><input type="checkbox" name="sync_normalize_numbers" {% if cfg.sync.normalize_numbers %}checked{% endif %}>
-        Rufnummern bereinigen („+49 (0)211 12-34“ → „+492111234“)</label>
-      <label class="check"><input type="checkbox" name="sync_normalize_emails" {% if cfg.sync.normalize_emails %}checked{% endif %}>
-        E-Mail-Adressen bereinigen („Max Muster &lt;max@firma.de&gt;“ → „max@firma.de“)</label>
-      <label class="check"><input type="checkbox" name="sync_skip_without_number" {% if cfg.sync.skip_without_number %}checked{% endif %}>
-        Kontakte ohne Rufnummer überspringen</label>
+    </div>
+    <p class="muted small" data-target="api">Nur Kontakte, die diese App selbst angelegt hat, werden geändert oder gelöscht. Manuell gepflegte 3CX-Kontakte bleiben unberührt.</p>
+    <p class="muted small" data-target="csv">Bei jedem Lauf (automatisch oder manuell) wird die Importdatei neu erzeugt; herunterladen auf der Statusseite.</p>
+  </section>
+
+  <section class="card" data-tab="sync" data-target="api">
+    <h2>3CX-Zugang (V20 Configuration API)</h2>
+    <div class="grid">
+      <label>3CX-URL
+        <input type="text" name="threecx_base_url" value="{{ cfg.threecx.base_url }}" placeholder="https://pbx.firma.de:5001">
+      </label>
+      <label>Client-ID
+        <input type="text" name="threecx_client_id" value="{{ cfg.threecx.client_id }}">
+      </label>
+      {{ secret("threecx_client_secret", "API-Key") }}
+      <label class="check"><input type="checkbox" name="threecx_verify_tls" {% if cfg.threecx.verify_tls %}checked{% endif %}>
+        TLS-Zertifikat prüfen (bei selbstsignierten Zertifikaten deaktivieren)</label>
+    </div>
+  </section>
+
+  <section class="card" data-tab="quelle">
+    <h2>Datenquelle</h2>
+    <div class="grid">
+      <label>Quelle
+        <select name="superoffice_source_mode" id="source_mode">
+          <option value="selection" {% if cfg.superoffice.source_mode == "selection" %}selected{% endif %}>Selektion (statisch oder dynamisch)</option>
+          <option value="archive" {% if cfg.superoffice.source_mode == "archive" %}selected{% endif %}>Archiv-Abfrage (Provider + Filter)</option>
+          <option value="file" {% if cfg.superoffice.source_mode == "file" %}selected{% endif %}>Datei-Import (Excel/CSV-Export, ohne API)</option>
+        </select>
+      </label>
+      <div data-src="file">
+        <div class="field-label">Importdatei</div>
+        <p>{% if cfg.file.filename %}{{ cfg.file.filename }} – {{ cfg.file.rows }} Datensätze, {{ cfg.file.uploaded_at | dt }}{% else %}<span class="badge muted">noch keine Datei</span>{% endif %}</p>
+        <a class="button" href="/import">Datei hochladen …</a>
+      </div>
+      <label data-src="file">Schlüsselspalte in der Datei (optional)
+        <input type="text" name="file_key_column" value="{{ cfg.file.key_column }}" placeholder="z. B. Personen-ID">
+        <small>Leer = Kontakte werden über Vorname/Nachname/Firma/E-Mail erkannt. Mit ID-Spalte bleiben Kontakte auch bei Namensänderungen erhalten.</small>
+      </label>
+      <label data-src="selection">Selektions-ID
+        <input type="text" name="superoffice_selection_id" value="{{ cfg.superoffice.selection_id }}" placeholder="z. B. 123" inputmode="numeric">
+        <small>Die Selektion muss Personen als Zieltabelle haben. Die ID steht in der URL der Selektion in SuperOffice.</small>
+      </label>
+      <label data-src="archive">Archiv-Provider
+        <input type="text" name="superoffice_archive_provider" value="{{ cfg.superoffice.archive_provider }}" placeholder="Person">
+      </label>
+      <label data-src="archive">OData-Filter ($filter)
+        <input type="text" name="superoffice_archive_filter" value="{{ cfg.superoffice.archive_filter }}" placeholder="z. B. personContact/category eq 'Kunde'">
+      </label>
+      <label data-src="selection archive">Seitengröße (Datensätze pro Abruf)
+        <input type="number" name="superoffice_page_size" min="1000" max="5000" step="100" value="{{ [cfg.superoffice.page_size or 1000, 1000] | max }}">
+        <small>Abruf seitenweise mit <code>$top</code>/<code>$skip</code>, sortiert nach der Schlüsselspalte. SuperOffice empfiehlt mindestens 1000.</small>
+      </label>
+      <label data-src="selection archive">Schlüsselspalte (eindeutige ID)
+        <input type="text" name="superoffice_key_column" value="{{ cfg.superoffice.key_column }}">
+      </label>
+      <label class="span2" data-src="selection archive">Abzurufende Spalten ($select, eine pro Zeile)
+        <textarea name="superoffice_columns" id="so_columns" rows="8" spellcheck="false">{{ cfg.superoffice.columns | join("\n") }}</textarea>
+        <small>Die Spaltennamen unterscheiden sich je nach Quelle – bei einer Selektion heißt der Firmenname z. B. <code>name</code>,
+          im Archiv „Person“ dagegen <code>personContact/name</code>.</small>
+      </label>
+      <label class="span2" data-src="selection archive">Spalten mit dem Änderungsdatum (für den Änderungsabruf, kommagetrennt)
+        <input type="text" name="superoffice_updated_columns" id="so_updated_columns" spellcheck="false"
+               value="{{ cfg.superoffice.updated_columns | join(', ') }}">
+        <small>Änderungsdatum der Person und der Firma. Selektion: <code>personUpdatedDate, updatedDate</code>,
+          Archiv „Person“: <code>personUpdatedDate, personContact/updatedDate</code>.</small>
+      </label>
+      <div class="span2" data-src="selection archive">
+        <button type="button" id="apply_preset">Standardspalten und -zuordnung für diese Quelle einsetzen</button>
+        <small class="muted">Überschreibt Spalten, Schlüsselspalte und Feldzuordnung im Formular – danach „Speichern“.</small>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" data-tab="quelle" data-src="selection archive">
+    <h2>Änderungsabruf</h2>
+    <div class="grid">
       <label class="check" data-src="selection archive"><input type="checkbox" name="sync_incremental" {% if cfg.sync.incremental %}checked{% endif %}>
         Nur neue und geänderte Datensätze aus SuperOffice laden (Änderungsabruf)</label>
       <label data-src="selection archive">Vollabgleich spätestens alle (Stunden)
@@ -64,12 +147,10 @@
           Letzter Vollabruf: {{ full_last | dt }} · letzter Abruf: {{ source_last | dt }}</small>
       </label>
     </div>
-    <p class="muted small" data-target="api">Nur Kontakte, die diese App selbst angelegt hat, werden geändert oder gelöscht. Manuell gepflegte 3CX-Kontakte bleiben unberührt.</p>
-    <p class="muted small" data-target="csv">Bei jedem Lauf (automatisch oder manuell) wird die Importdatei neu erzeugt; herunterladen auf der Statusseite.</p>
   </section>
 
-  <section class="card">
-    <h2>SuperOffice – Verbindung</h2>
+  <section class="card" data-tab="superoffice">
+    <h2>Verbindung</h2>
     <div class="grid">
       <label>Umgebung
         <select name="superoffice_environment">
@@ -124,62 +205,8 @@
     </div>
   </section>
 
-  <section class="card">
-    <h2>SuperOffice – Datenquelle</h2>
-    <div class="grid">
-      <label>Quelle
-        <select name="superoffice_source_mode" id="source_mode">
-          <option value="selection" {% if cfg.superoffice.source_mode == "selection" %}selected{% endif %}>Selektion (statisch oder dynamisch)</option>
-          <option value="archive" {% if cfg.superoffice.source_mode == "archive" %}selected{% endif %}>Archiv-Abfrage (Provider + Filter)</option>
-          <option value="file" {% if cfg.superoffice.source_mode == "file" %}selected{% endif %}>Datei-Import (Excel/CSV-Export, ohne API)</option>
-        </select>
-      </label>
-      <div data-src="file">
-        <div class="field-label">Importdatei</div>
-        <p>{% if cfg.file.filename %}{{ cfg.file.filename }} – {{ cfg.file.rows }} Datensätze, {{ cfg.file.uploaded_at | dt }}{% else %}<span class="badge muted">noch keine Datei</span>{% endif %}</p>
-        <a class="button" href="/import">Datei hochladen …</a>
-      </div>
-      <label data-src="file">Schlüsselspalte in der Datei (optional)
-        <input type="text" name="file_key_column" value="{{ cfg.file.key_column }}" placeholder="z. B. Personen-ID">
-        <small>Leer = Kontakte werden über Vorname/Nachname/Firma/E-Mail erkannt. Mit ID-Spalte bleiben Kontakte auch bei Namensänderungen erhalten.</small>
-      </label>
-      <label data-src="selection">Selektions-ID
-        <input type="text" name="superoffice_selection_id" value="{{ cfg.superoffice.selection_id }}" placeholder="z. B. 123" inputmode="numeric">
-        <small>Die Selektion muss Personen als Zieltabelle haben. Die ID steht in der URL der Selektion in SuperOffice.</small>
-      </label>
-      <label data-src="archive">Archiv-Provider
-        <input type="text" name="superoffice_archive_provider" value="{{ cfg.superoffice.archive_provider }}" placeholder="Person">
-      </label>
-      <label data-src="archive">OData-Filter ($filter)
-        <input type="text" name="superoffice_archive_filter" value="{{ cfg.superoffice.archive_filter }}" placeholder="z. B. personContact/category eq 'Kunde'">
-      </label>
-      <label data-src="selection archive">Seitengröße (Datensätze pro Abruf)
-        <input type="number" name="superoffice_page_size" min="1000" max="5000" step="100" value="{{ [cfg.superoffice.page_size or 1000, 1000] | max }}">
-        <small>Abruf seitenweise mit <code>$top</code>/<code>$skip</code>, sortiert nach der Schlüsselspalte. SuperOffice empfiehlt mindestens 1000.</small>
-      </label>
-      <label data-src="selection archive">Schlüsselspalte (eindeutige ID)
-        <input type="text" name="superoffice_key_column" value="{{ cfg.superoffice.key_column }}">
-      </label>
-      <label class="span2" data-src="selection archive">Abzurufende Spalten ($select, eine pro Zeile)
-        <textarea name="superoffice_columns" id="so_columns" rows="8" spellcheck="false">{{ cfg.superoffice.columns | join("\n") }}</textarea>
-        <small>Die Spaltennamen unterscheiden sich je nach Quelle – bei einer Selektion heißt der Firmenname z. B. <code>name</code>,
-          im Archiv „Person“ dagegen <code>personContact/name</code>.</small>
-      </label>
-      <label class="span2" data-src="selection archive">Spalten mit dem Änderungsdatum (für den Änderungsabruf, kommagetrennt)
-        <input type="text" name="superoffice_updated_columns" id="so_updated_columns" spellcheck="false"
-               value="{{ cfg.superoffice.updated_columns | join(', ') }}">
-        <small>Änderungsdatum der Person und der Firma. Selektion: <code>personUpdatedDate, updatedDate</code>,
-          Archiv „Person“: <code>personUpdatedDate, personContact/updatedDate</code>.</small>
-      </label>
-      <div class="span2" data-src="selection archive">
-        <button type="button" id="apply_preset">Standardspalten und -zuordnung für diese Quelle einsetzen</button>
-        <small class="muted">Überschreibt Spalten, Schlüsselspalte und Feldzuordnung im Formular – danach „Speichern“.</small>
-      </div>
-    </div>
-  </section>
-
-  <section class="card" id="webhook" data-src="selection archive">
-    <h2>SuperOffice – Webhook (Benachrichtigung bei Änderungen)</h2>
+  <section class="card" id="webhook" data-tab="superoffice" data-src="selection archive">
+    <h2>Webhook (Benachrichtigung bei Änderungen)</h2>
     <p class="muted small">Statt nur nach Zeitplan nachzusehen, meldet SuperOffice geänderte Personen und Firmen sofort;
       der Abgleich startet dann nach kurzer Wartezeit. Voraussetzungen: Diese App ist unter einer <b>öffentlichen HTTPS-Adresse
       mit gültigem Zertifikat</b> erreichbar (z. B. über den Reverse Proxy), und die SuperOffice-Anwendung hat Zugriff auf Webhooks
@@ -209,37 +236,19 @@
     </div>
   </section>
 
-  <section class="card" data-target="api">
-    <h2>3CX (V20 Configuration API)</h2>
+  <section class="card" data-tab="zuordnung">
+    <h2>Bereinigung</h2>
     <div class="grid">
-      <label>3CX-URL
-        <input type="text" name="threecx_base_url" value="{{ cfg.threecx.base_url }}" placeholder="https://pbx.firma.de:5001">
-      </label>
-      <label>Client-ID
-        <input type="text" name="threecx_client_id" value="{{ cfg.threecx.client_id }}">
-      </label>
-      {{ secret("threecx_client_secret", "API-Key") }}
-      <label class="check"><input type="checkbox" name="threecx_verify_tls" {% if cfg.threecx.verify_tls %}checked{% endif %}>
-        TLS-Zertifikat prüfen (bei selbstsignierten Zertifikaten deaktivieren)</label>
+      <label class="check"><input type="checkbox" name="sync_normalize_numbers" {% if cfg.sync.normalize_numbers %}checked{% endif %}>
+        Rufnummern bereinigen („+49 (0)211 12-34“ → „+492111234“)</label>
+      <label class="check"><input type="checkbox" name="sync_normalize_emails" {% if cfg.sync.normalize_emails %}checked{% endif %}>
+        E-Mail-Adressen bereinigen („Max Muster &lt;max@firma.de&gt;“ → „max@firma.de“)</label>
+      <label class="check"><input type="checkbox" name="sync_skip_without_number" {% if cfg.sync.skip_without_number %}checked{% endif %}>
+        Kontakte ohne Rufnummer überspringen</label>
     </div>
   </section>
 
-  <section class="card" id="protokoll">
-    <h2>Protokoll (Logdatei)</h2>
-    <div class="grid">
-      <label>Maximale Größe je Datei (MB)
-        <input type="number" name="logging_max_mb" min="1" max="1000" value="{{ cfg.logging.max_mb }}">
-      </label>
-      <label>Anzahl Dateien
-        <input type="number" name="logging_files" min="1" max="50" value="{{ cfg.logging.files }}">
-        <small>Aktuelle Datei plus ältere; ist die aktuelle voll, wird rotiert und die älteste gelöscht.</small>
-      </label>
-    </div>
-    <p class="muted small">Die App schreibt nach <code>data/logs/app.log</code> (ältere: <code>app.log.1</code> …) und zusätzlich
-      nach <code>docker compose logs</code>. Änderungen gelten sofort nach dem Speichern.</p>
-  </section>
-
-  <section class="card" id="zuordnung">
+  <section class="card" data-tab="zuordnung" id="feldzuordnung">
     <h2>Feldzuordnung (3CX-Feld ← Spalten der Quelle)</h2>
     <p class="muted small">Platzhalter in geschweiften Klammern, z. B. <code>{firstName} {lastName}</code> oder <code>{personContact/name}</code>,
       beim Datei-Import die Spaltenüberschrift, z. B. <code>{Vorname}</code>. Leere Ergebnisse leeren das Feld in 3CX.</p>
@@ -259,11 +268,26 @@
     <datalist id="tcxfields">{% for f in fields %}<option value="{{ f }}">{% endfor %}</datalist>
   </section>
 
-  <div class="actions sticky">
+  <section class="card" id="logdatei" data-tab="protokoll">
+    <h2>Protokoll (Logdatei)</h2>
+    <div class="grid">
+      <label>Maximale Größe je Datei (MB)
+        <input type="number" name="logging_max_mb" min="1" max="1000" value="{{ cfg.logging.max_mb }}">
+      </label>
+      <label>Anzahl Dateien
+        <input type="number" name="logging_files" min="1" max="50" value="{{ cfg.logging.files }}">
+        <small>Aktuelle Datei plus ältere; ist die aktuelle voll, wird rotiert und die älteste gelöscht.</small>
+      </label>
+    </div>
+    <p class="muted small">Die App schreibt nach <code>data/logs/app.log</code> (ältere: <code>app.log.1</code> …) und zusätzlich
+      nach <code>docker compose logs</code>. Änderungen gelten sofort nach dem Speichern.</p>
+  </section>
+
+  <div class="actions sticky" data-tab="sync quelle superoffice zuordnung protokoll">
     <button type="submit" class="primary">Speichern</button>
     <button type="button" data-test="superoffice">Datenquelle testen</button>
     <button type="button" data-test="3cx" data-target="api">3CX testen</button>
-    <span class="muted small">Tests verwenden die <b>gespeicherte</b> Konfiguration.</span>
+    <span class="muted small">Speichern übernimmt die Einstellungen aller Tabs. Tests verwenden die <b>gespeicherte</b> Konfiguration.</span>
   </div>
 </form>
 
@@ -271,12 +295,12 @@
 <form method="post" action="/webhook/unregister" id="wh_unregister" hidden
       onsubmit="return confirm('Webhook in SuperOffice löschen?')"><input type="hidden" name="csrf" value="{{ csrf }}"></form>
 
-<section class="card" id="testresult" hidden>
+<section class="card" id="testresult" data-tab="sync quelle superoffice zuordnung protokoll" hidden>
   <h2>Testergebnis</h2>
   <div id="testbody"></div>
 </section>
 
-<section class="card" id="wartung" data-target="api">
+<section class="card" id="wartung" data-tab="sync" data-target="api">
   <h2>Wartung</h2>
   <p>Alle <b>{{ managed }}</b> von dieser App angelegten Kontakte aus dem 3CX-Telefonbuch entfernen und die Zuordnung zurücksetzen.
     Sinnvoll z. B. beim Wechsel von Datei-Import auf die SuperOffice-API (sonst entstehen Duplikate).
@@ -290,9 +314,10 @@
     <div><button type="submit" class="danger-btn">Von der App angelegte Kontakte löschen</button></div>
   </form>
 </section>
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script>window.PRESETS = {{ presets | tojson }};</script>
-<script src="/static/config.js"></script>
+<script src="/static/config.js?v={{ asset_v }}"></script>
 {% endblock %}

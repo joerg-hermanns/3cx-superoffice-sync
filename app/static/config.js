@@ -1,4 +1,48 @@
 (function () {
+  // Tabs: <nav class="tabs"> mit Links href="#key", Bereiche mit data-tab="key" (mehrere Keys durch Leerzeichen).
+  // Gewählter Tab bleibt pro Sitzung erhalten (auch nach "Speichern"); #key oder #element-id in der URL öffnet den Tab.
+  (function tabs() {
+    const root = document.querySelector("[data-tabs]");
+    if (!root) return;
+    const links = [...root.querySelectorAll('.tabs a[href^="#"]')];
+    const keys = links.map(a => a.getAttribute("href").slice(1));
+    const store = "tcx-tab-" + location.pathname;
+    const show = (key, scrollTo) => {
+      if (!keys.includes(key)) key = keys[0];
+      root.querySelectorAll("[data-tab]").forEach(el => el.classList.toggle("tab-on", el.dataset.tab.split(" ").includes(key)));
+      links.forEach(a => a.classList.toggle("current", a.getAttribute("href") === "#" + key));
+      try { sessionStorage.setItem(store, key); } catch (e) { /* privater Modus */ }
+      if (scrollTo) setTimeout(() => scrollTo.scrollIntoView({block: "start"}), 0);
+    };
+    window.showTab = key => show(key);
+    const fromHash = () => {
+      const h = decodeURIComponent(location.hash.slice(1));
+      if (keys.includes(h)) { show(h); return true; }
+      const el = h && document.getElementById(h);
+      const panel = el && el.closest("[data-tab]");
+      if (panel) { show(panel.dataset.tab.split(" ")[0], el); return true; }
+      return false;
+    };
+    links.forEach(a => a.addEventListener("click", ev => {
+      ev.preventDefault();
+      const key = a.getAttribute("href").slice(1);
+      show(key);
+      history.replaceState(null, "", "#" + key);
+    }));
+    window.addEventListener("hashchange", fromHash);
+    root.classList.add("has-tabs");
+    if (!fromHash()) {
+      let saved = null;
+      try { saved = sessionStorage.getItem(store); } catch (e) { /* privater Modus */ }
+      show(saved || keys[0]);
+    }
+    // Ungültiges Feld in einem verborgenen Tab: Tab öffnen, damit der Browser die Meldung zeigen kann
+    document.addEventListener("invalid", ev => {
+      const panel = ev.target.closest && ev.target.closest("[data-tab]");
+      if (panel && !panel.classList.contains("tab-on")) show(panel.dataset.tab.split(" ")[0]);
+    }, true);
+  })();
+
   // Bereiche je nach Auswahl ein-/ausblenden
   function toggle(selectId, attr) {
     const sel = document.getElementById(selectId);

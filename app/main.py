@@ -153,8 +153,11 @@ TRIGGER_LABELS = {"schedule": "Zeitplan", "manual": "manuell", "dryrun": "Testla
                   "purge": "Bereinigung", "full": "Vollabgleich", "webhook": "Webhook"}
 
 templates.env.filters["dt"] = fmt_dt
+# Versionskennung für CSS/JS-URLs: ändert sich mit jeder Änderung an app/static, damit Browser nach einem
+# Update nicht die alte Datei aus dem Cache verwenden
+ASSET_V = format(int(max(p.stat().st_mtime for p in (BASE / "static").iterdir())), "x")
 templates.env.globals.update(
-    duration=duration, STATUS_LABELS=STATUS_LABELS, TRIGGER_LABELS=TRIGGER_LABELS
+    duration=duration, STATUS_LABELS=STATUS_LABELS, TRIGGER_LABELS=TRIGGER_LABELS, asset_v=ASSET_V
 )
 
 
@@ -756,7 +759,7 @@ async def purge(request: Request):
         request.session["flash"] = ("ok", "Bereinigung gestartet – Fortschritt in der Übersicht.")
         return RedirectResponse("/", status_code=303)
     request.session["flash"] = ("warn", "Es läuft bereits eine Synchronisation.")
-    return RedirectResponse("/config", status_code=303)
+    return RedirectResponse("/config#wartung", status_code=303)
 
 
 @app.post("/api/test/3cx")
@@ -783,7 +786,7 @@ async def oauth_start(request: Request):
     so = cfg["superoffice"]
     if not so.get("client_id") or not so.get("client_secret"):
         request.session["flash"] = ("err", "Bitte zuerst Client-ID und Client-Secret speichern.")
-        return RedirectResponse("/config", status_code=303)
+        return RedirectResponse("/config#superoffice", status_code=303)
     state = new_state()
     request.session["oauth_state"] = state
     return RedirectResponse(authorize_url(so, _redirect_uri(request, cfg), state), status_code=303)
@@ -796,17 +799,17 @@ async def oauth_callback(request: Request):
     expected = request.session.pop("oauth_state", None)
     if not expected or not hmac.compare_digest(params.get("state", ""), expected):
         request.session["flash"] = ("err", "OAuth: ungültiger state – bitte erneut versuchen.")
-        return RedirectResponse("/config", status_code=303)
+        return RedirectResponse("/config#superoffice", status_code=303)
     if params.get("error"):
         request.session["flash"] = ("err", f"OAuth abgelehnt: {params.get('error')}")
-        return RedirectResponse("/config", status_code=303)
+        return RedirectResponse("/config#superoffice", status_code=303)
     cfg = load_config()
     try:
         tokens = await exchange_code(cfg["superoffice"], params.get("code", ""),
                                      _redirect_uri(request, cfg))
     except SuperOfficeError as exc:
         request.session["flash"] = ("err", str(exc))
-        return RedirectResponse("/config", status_code=303)
+        return RedirectResponse("/config#superoffice", status_code=303)
     so = cfg["superoffice"]
     claims: dict[str, Any] = {}
     if tokens.get("id_token"):
@@ -834,10 +837,10 @@ async def oauth_callback(request: Request):
             "Angemeldet, aber SuperOffice hat keinen System User Token geliefert. Ist die Anwendung "
             "als Server-zu-Server-Anwendung freigeschaltet und wurde mit einem Administrator angemeldet?",
         )
-        return RedirectResponse("/config", status_code=303)
+        return RedirectResponse("/config#superoffice", status_code=303)
     if so["auth_mode"] == "refresh_token" and not tokens.get("refresh_token"):
         request.session["flash"] = ("err", "SuperOffice hat kein Refresh Token geliefert.")
-        return RedirectResponse("/config", status_code=303)
+        return RedirectResponse("/config#superoffice", status_code=303)
     save_config(cfg)
     request.session["flash"] = ("ok", "Mit SuperOffice verbunden – gespeichert: " + ", ".join(saved) + ".")
-    return RedirectResponse("/config", status_code=303)
+    return RedirectResponse("/config#superoffice", status_code=303)
