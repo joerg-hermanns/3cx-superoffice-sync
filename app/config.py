@@ -23,17 +23,24 @@ _COMMON_PERSON = {
     "direct": "personDirectPhone/formattedNumber", "mobile": "personMobilePhone/formattedNumber",
     "private": "personPrivate/formattedNumber", "fax": "personDirectFax/formattedNumber",
 }
+# Adresse der Firma (Postanschrift). Besuchsadresse: "streetAddress/…" statt "postAddress/…".
+_ADDR = {"street": "postAddress/line1", "street2": "postAddress/line2", "zip": "postAddress/zip",
+         "city": "postAddress/city", "state": "postAddress/state", "country": "country"}
 PRESETS: dict[str, dict[str, str]] = {
-    "selection": {**_COMMON_PERSON, "company": "name", "email": "personEmail/emailAddress",
+    "selection": {**_COMMON_PERSON, **_ADDR, "company": "name", "email": "personEmail/emailAddress",
                   "companyphone": "contactPhone/formattedNumber", "department": "department",
                   "updated": "personUpdatedDate,updatedDate"},
-    "archive": {**_COMMON_PERSON, "company": "personContact/name", "email": "email/emailAddress",
+    "archive": {**_COMMON_PERSON, **{k: "personContact/" + v for k, v in _ADDR.items()},
+                "company": "personContact/name", "email": "email/emailAddress",
                 "companyphone": "personContact/contactPhone/formattedNumber", "department": "personContact/department",
                 "updated": "personUpdatedDate,personContact/updatedDate"},
 }
 _PRESET_FIELDS = [("FirstName", "first"), ("LastName", "last"), ("CompanyName", "company"), ("Title", "title"),
                   ("Department", "department"), ("Email", "email"), ("Business", "direct"),
-                  ("Business2", "companyphone"), ("Mobile2", "mobile"), ("Home", "private"), ("BusinessFax", "fax")]
+                  ("Business2", "companyphone"), ("Mobile2", "mobile"), ("Home", "private"), ("BusinessFax", "fax"),
+                  # nur für Exchange
+                  ("BusinessStreet", "street"), ("BusinessStreet2", "street2"), ("BusinessPostalCode", "zip"),
+                  ("BusinessCity", "city"), ("BusinessState", "state"), ("BusinessCountry", "country")]
 
 
 def preset(source_mode: str) -> dict[str, Any]:
@@ -110,7 +117,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "client_id": "",  # Anwendungs-ID der App-Registrierung
         "client_secret": "",
         "mailbox": "",  # z. B. kontakte@firma.de
-        "folder": "SuperOffice",  # Kontaktordner in der Mailbox; leer = Standardordner „Kontakte“
+        "folder": "SuperOffice",  # eigener Kontaktordner in der Mailbox (wird angelegt)
+        # True = Standard-Kontaktordner der Mailbox (sprachunabhängig, egal ob „Kontakte“ oder „Contacts“)
+        "use_default_folder": False,
     },
     "logging": {
         "max_mb": 30,  # maximale Größe je Logdatei (data/logs/app.log)

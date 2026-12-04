@@ -55,7 +55,7 @@
   {% endif %}
   {% for n in export.notes %}<div class="flash flash-warn small">{{ n }}</div>{% endfor %}
   {% else %}
-  <p class="muted">Noch keine Datei erzeugt – „Importdatei jetzt erzeugen“ klicken.</p>
+  <p class="muted">Noch keine Datei erzeugt – „Synchronisieren“ klicken.</p>
   {% endif %}
   <p class="muted small">Import in 3CX: Admin-Konsole → <b>Kontakte / Telefonbuch</b> → <b>Importieren</b> → Datei auswählen
     (Firmentelefonbuch oder Abteilung). Vorher die bisher importierten Kontakte löschen, sonst können doppelte Einträge entstehen.</p>
@@ -65,13 +65,14 @@
 <section class="actions">
   <form method="post" action="/sync/run" class="inline">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <button type="submit" class="primary" {% if status.running %}disabled{% endif %}>{% if target == "csv" %}Importdatei jetzt erzeugen{% else %}Jetzt synchronisieren{% endif %}</button>
+    <button type="submit" class="primary" {% if status.running %}disabled{% endif %}
+            title="{% if target == 'csv' %}Liest SuperOffice, erzeugt die 3CX-Importdatei{% else %}Gleicht SuperOffice mit 3CX ab{% endif %}{% if exchange_enabled %} und gleicht den Exchange-Kontaktordner ab{% endif %}">Synchronisieren</button>
   </form>
   <form method="post" action="/sync/run" class="inline">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="dry_run" value="1">
     <button type="submit" {% if status.running %}disabled{% endif %}
-            title="Liest beide Systeme und protokolliert, was geändert würde – ohne Änderungen in 3CX">Testlauf (ohne Änderungen)</button>
+            title="Liest alle Systeme und protokolliert, was geändert würde – ohne etwas zu ändern">Testlauf (ohne Änderungen)</button>
   </form>
   {% if source_mode != "file" %}
   <form method="post" action="/sync/run" class="inline">

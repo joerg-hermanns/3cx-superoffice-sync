@@ -130,6 +130,12 @@ _RULES: list[tuple[str, list[str]]] = [
     ("Business2", ["firmatel", "firmentel", "companyphone", "companytel", "zentrale"]),
     ("Business", ["durchwahl", "direkt", "direct", "telefon", "phone", "=tel"]),
     ("Email", ["mail"]),
+    # Adresse (nur für Exchange) – vor Firma, damit z. B. "Firma PLZ" nicht als Firmenname erkannt wird
+    ("BusinessStreet", ["straße", "strasse", "street", "anschrift", "adresse", "address"]),
+    ("BusinessPostalCode", ["plz", "postleitzahl", "zip", "postalcode", "postcode"]),
+    ("BusinessState", ["bundesland", "=state", "=region"]),
+    ("BusinessCity", ["=ort", "wohnort", "stadt", "city", "firmaort"]),
+    ("BusinessCountry", ["=land", "country", "staat"]),
     ("FirstName", ["vorname", "firstname", "givenname"]),
     ("LastName", ["nachname", "lastname", "surname", "familienname"]),
     ("CompanyName", ["firma", "firmenname", "company", "unternehmen", "organisation", "organization"]),

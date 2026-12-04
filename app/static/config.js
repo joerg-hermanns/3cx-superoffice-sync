@@ -56,6 +56,13 @@
   toggle("source_mode", "data-src");
   toggle("sync_target", "data-target");
 
+  // Exchange: Ordnername nur ohne „Standard-Kontaktordner verwenden“
+  const exDefault = document.getElementById("ex_default_folder"), exFolder = document.getElementById("ex_folder");
+  if (exDefault && exFolder) {
+    const sync = () => { exFolder.disabled = exDefault.checked; };
+    exDefault.addEventListener("change", sync); sync();
+  }
+
   // Limit nur editierbar, wenn Teildateien aktiv sind
   const split = document.getElementById("csv_split");
   const partSize = document.getElementById("csv_part_size");

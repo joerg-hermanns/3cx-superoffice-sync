@@ -38,7 +38,7 @@ from .exchange import FIELD_MAP as EXCHANGE_FIELDS, ExchangeClient, ExchangeErro
 from .export3cx import export_file, export_info
 from .importfile import (MAX_BYTES, ImportError_, current_file, guess_key, read_rows,
                          store_upload, suggest_mapping)
-from .sync import THREECX_FIELDS, build_contact, load_source
+from .sync import MAPPING_FIELDS, build_contact, load_source
 from .threecx import ThreeCXClient, ThreeCXError
 
 logsetup.setup()
@@ -280,6 +280,7 @@ async def dashboard(request: Request):
         status=status_payload(), runs=db.list_runs(50), warnings=cfg.get("_warnings", []),
         target=cfg["sync"].get("target", "csv"), export=export_info(),
         source_mode=cfg["superoffice"].get("source_mode"),
+        exchange_enabled=bool(cfg["exchange"].get("enabled")),
         flash=request.session.pop("flash", None),
     )
 
@@ -333,7 +334,7 @@ def _redirect_uri(request: Request, cfg: dict[str, Any]) -> str:
 def _config_view(request: Request, cfg: dict[str, Any], **extra: Any) -> HTMLResponse:
     secret_set = {f"{s}_{k}": bool(cfg[s].get(k)) for s, k in SECRET_FIELDS}
     return render(
-        request, "config.html", cfg=cfg, secret_set=secret_set, fields=THREECX_FIELDS,
+        request, "config.html", cfg=cfg, secret_set=secret_set, fields=MAPPING_FIELDS,
         default_redirect=str(request.url_for("oauth_callback")), managed=db.count_mappings(),
         presets={m: preset(m) for m in ("selection", "archive")},
         webhook_target=_webhook_target(cfg), exchange_fields=EXCHANGE_FIELDS,
@@ -404,9 +405,11 @@ async def config_save(request: Request):
 
     ex = cfg["exchange"]
     ex["enabled"] = on("exchange_enabled")
-    for key in ("tenant_id", "client_id", "mailbox", "folder"):
+    ex["use_default_folder"] = on("exchange_use_default_folder")
+    for key in ("tenant_id", "client_id", "mailbox"):
         ex[key] = f(f"exchange_{key}")
-    ex["folder"] = ex["folder"].strip("/\\ ")
+    # deaktiviertes Feld (Standardordner gewählt) wird nicht gesendet -> bisherigen Namen behalten
+    ex["folder"] = str(form.get("exchange_folder", ex.get("folder", ""))).strip().strip("/\\ ")
 
     for section, key in SECRET_FIELDS:
         name = f"{section}_{key}"
@@ -800,7 +803,7 @@ async def test_exchange(request: Request):
         async with ExchangeClient(cfg["exchange"]) as ex:
             exists = await ex.ensure_folder(create=False)
             items = await ex.list_contacts() if exists else []
-            folder = f"Ordner „{ex.folder_name}“" if ex.folder_name else "Standard-Kontaktordner"
+            folder = ex.where
     except ExchangeError as exc:
         return {"ok": False, "error": str(exc)}
     except Exception as exc:  # noqa: BLE001

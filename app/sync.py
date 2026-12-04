@@ -22,6 +22,10 @@ THREECX_FIELDS = [
     "FirstName", "LastName", "CompanyName", "Title", "Department", "Email",
     "Business", "Business2", "Mobile2", "Home", "Home2", "BusinessFax", "Other", "Pager",
 ]
+# Nur für Exchange (3CX kennt keine Adressfelder): geschäftliche Adresse des Kontakts
+ADDRESS_FIELDS = ["BusinessStreet", "BusinessStreet2", "BusinessPostalCode", "BusinessCity", "BusinessState",
+                  "BusinessCountry"]
+MAPPING_FIELDS = THREECX_FIELDS + ADDRESS_FIELDS  # Auswahl in der Feldzuordnung
 PHONE_FIELDS = {"Business", "Business2", "Mobile2", "Home", "Home2", "BusinessFax", "Other", "Pager"}
 NAME_FIELDS = ("FirstName", "LastName", "CompanyName")
 MAX_LOG_LINES = 5000
@@ -100,6 +104,11 @@ def build_contact(row: dict[str, Any], mapping: list[dict[str, str]], normalize:
             value = normalize_email(value)
         data[field] = value
     return data
+
+
+def threecx_data(data: dict[str, str]) -> dict[str, str]:
+    """Nur die Felder, die 3CX kennt (Adressfelder gehen nur an Exchange)."""
+    return {k: v for k, v in data.items() if k in THREECX_FIELDS}
 
 
 def contact_hash(data: dict[str, str]) -> str:
@@ -393,6 +402,7 @@ async def _sync_threecx(cfg: dict[str, Any], log: RunLogger, contacts: dict[str,
                         dry_run: bool, prefix: str) -> tuple[str, str]:
     """Ziel 3CX: Importdatei erzeugen oder direkt per API abgleichen."""
     s = log.stats
+    contacts = {k: threecx_data(d) for k, d in contacts.items()}
     sync_cfg = cfg["sync"]
 
     # 3a. Ziel: CSV-Datei für den manuellen Import in 3CX
@@ -511,7 +521,7 @@ async def sync_exchange(cfg: dict[str, Any], log: RunLogger, contacts: dict[str,
     st = {"created": 0, "updated": 0, "deleted": 0, "unchanged": 0, "errors": 0}
     try:
         async with ExchangeClient(ex_cfg) as ex:
-            where = f"Ordner „{ex.folder_name}“" if ex.folder_name else "Standard-Kontaktordner"
+            where = ex.where
             found = await ex.ensure_folder(create=not dry_run)
             existing = await ex.list_contacts() if found else []
             if not found:

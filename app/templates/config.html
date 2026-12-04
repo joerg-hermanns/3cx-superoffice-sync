@@ -253,11 +253,17 @@
   </section>
 
   <section class="card" data-tab="zuordnung" id="feldzuordnung">
-    <h2>Feldzuordnung (3CX-Feld ← Spalten der Quelle)</h2>
+    <h2>Feldzuordnung (Kontaktfeld ← Spalten der Quelle)</h2>
     <p class="muted small">Platzhalter in geschweiften Klammern, z. B. <code>{firstName} {lastName}</code> oder <code>{personContact/name}</code>,
-      beim Datei-Import die Spaltenüberschrift, z. B. <code>{Vorname}</code>. Leere Ergebnisse leeren das Feld in 3CX.</p>
+      beim Datei-Import die Spaltenüberschrift, z. B. <code>{Vorname}</code>. Leere Ergebnisse leeren das Feld im Ziel.</p>
+    <p class="muted small">Die Felder <code>BusinessStreet</code>, <code>BusinessStreet2</code>, <code>BusinessPostalCode</code>,
+      <code>BusinessCity</code>, <code>BusinessState</code> und <code>BusinessCountry</code> (geschäftliche Adresse) gehen nur an Exchange –
+      3CX kennt keine Adressfelder. Firmenadresse in der SuperOffice-Selektion: <code>{postAddress/line1}</code>, <code>{postAddress/line2}</code>,
+      <code>{postAddress/zip}</code>, <code>{postAddress/city}</code>, <code>{postAddress/state}</code>, <code>{country}</code>
+      (Besuchsadresse: <code>streetAddress/…</code>; im Archiv „Person“ jeweils mit <code>personContact/</code> davor).
+      Die Spalten müssen auch unter <i>Datenquelle → Spalten</i> stehen.</p>
     <table class="mapping">
-      <thead><tr><th>3CX-Feld</th><th>Vorlage</th><th></th></tr></thead>
+      <thead><tr><th>Feld</th><th>Vorlage</th><th></th></tr></thead>
       <tbody id="maprows">
         {% for m in cfg.mapping %}
         <tr>
@@ -280,10 +286,17 @@
       <label>Shared-Mailbox (E-Mail-Adresse)
         <input type="email" name="exchange_mailbox" value="{{ cfg.exchange.mailbox }}" placeholder="kontakte@firma.de">
       </label>
-      <label>Kontaktordner
-        <input type="text" name="exchange_folder" value="{{ cfg.exchange.folder }}" placeholder="leer = Standardordner „Kontakte“">
-        <small>Wird beim ersten Lauf angelegt. Ein eigener Ordner wird empfohlen.</small>
-      </label>
+      <div>
+        <label class="check"><input type="checkbox" name="exchange_use_default_folder" id="ex_default_folder"
+          {% if cfg.exchange.use_default_folder %}checked{% endif %}>
+          Standard-Kontaktordner der Mailbox verwenden</label>
+        <label>Eigener Kontaktordner
+          <input type="text" name="exchange_folder" id="ex_folder" value="{{ cfg.exchange.folder }}" placeholder="SuperOffice"
+            {% if cfg.exchange.use_default_folder %}disabled{% endif %}>
+          <small>Wird beim ersten Lauf angelegt. Der Standardordner wird unabhängig von seinem Namen erkannt
+            („Kontakte“, „Contacts“ … je nach Sprache der Mailbox).</small>
+        </label>
+      </div>
       <label>Verzeichnis-ID (Tenant-ID)
         <input type="text" name="exchange_tenant_id" value="{{ cfg.exchange.tenant_id }}" placeholder="00000000-0000-0000-0000-000000000000">
       </label>

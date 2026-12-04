@@ -3,6 +3,22 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.6.0 – 2026-12-05
+**Adressfelder für Exchange**
+- Neue Felder für die Feldzuordnung: `BusinessStreet`, `BusinessStreet2`, `BusinessPostalCode`, `BusinessCity`,
+  `BusinessState`, `BusinessCountry` → geschäftliche Adresse des Exchange-Kontakts. 3CX kennt keine Adressen: Diese
+  Felder gehen weder in die Importdatei noch an die 3CX-API (keine Warnungen, keine geänderten Prüfsummen für 3CX).
+- Vorlagen für Selektion und Archiv „Person“ enthalten die Firmenadresse (`postAddress/line1`, `postAddress/line2`,
+  `postAddress/zip`, `postAddress/city`, `postAddress/state`, `country` bzw. mit `personContact/` davor).
+- Datei-Import schlägt Adressspalten (Straße, PLZ, Ort, Bundesland, Land) automatisch vor.
+- Statusseite: Knopf heißt jetzt einheitlich *Synchronisieren*.
+- Hinweis: Beim ersten Lauf nach dem Update werden alle Exchange-Kontakte einmal aktualisiert (Adresse hinzugekommen).
+
+## 1.5.1 – 2026-12-04
+- Exchange: neue Option *Standard-Kontaktordner der Mailbox verwenden*. Der Ordner wird sprachunabhängig als
+  Standardordner angesprochen (egal ob er „Kontakte“, „Contacts“ oder anders heißt); der Name des eigenen Ordners
+  bleibt gespeichert. Ein leerer Ordnername ist ohne diese Option nicht mehr zulässig.
+
 ## 1.5.0 – 2026-12-04
 **Abgleich mit einer Shared-Mailbox in Exchange Online**
 - Neuer Tab *Exchange* in der Konfiguration: Shared-Mailbox, Kontaktordner (Standard `SuperOffice`, wird angelegt),

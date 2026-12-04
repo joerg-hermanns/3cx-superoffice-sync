@@ -233,7 +233,7 @@ entfernen, dann die Datenquelle umstellen – sonst entstehen Duplikate.
 Die 3CX Configuration API steht nicht in jeder 3CX-Edition zur Verfügung. Deshalb ist das Standardziel
 (*Konfiguration → Synchronisation → Ziel*) eine **CSV-Datei im Importformat des 3CX-Firmentelefonbuchs**:
 
-- Jeder Lauf (automatisch oder „Importdatei jetzt erzeugen“) erzeugt die Datei neu.
+- Jeder Lauf (automatisch oder „Synchronisieren“) erzeugt die Datei neu.
 - Download auf der Statusseite: **3cx-telefonbuch.csv**.
 - Format exakt wie die offizielle 3CX-Beispieldatei (`ImportCompanyPhonebookSampleV20.csv`): Komma-getrennt,
   UTF-8 ohne BOM, Windows-Zeilenenden, Kopfzeile
@@ -270,7 +270,10 @@ Zusätzlich zu 3CX kann die App dieselben Kontakte in einen Kontaktordner einer 
 
 - Übertragen werden genau die Kontakte, die auch nach 3CX gehen – mit derselben Bereinigung, denselben Regeln für
   übersprungene Datensätze und demselben Löschschutz (*Kontakte löschen* / *max. Anteil*).
-- Standard-Ordner ist `SuperOffice` (wird beim ersten Lauf angelegt); leer = Standardordner „Kontakte“ der Mailbox.
+- Ziel ist ein eigener Kontaktordner (Standard `SuperOffice`, wird beim ersten Lauf angelegt) oder – per Haken
+  *Standard-Kontaktordner der Mailbox verwenden* – der normale Kontaktordner. Dieser wird über Microsoft Graph
+  direkt als Standardordner angesprochen, also unabhängig von seinem Namen in der Sprache der Mailbox
+  („Kontakte“, „Contacts“ …). Von Hand gepflegte Kontakte darin bleiben unberührt.
 - Jeder von der App angelegte Kontakt trägt seinen SuperOffice-Schlüssel und eine Prüfsumme als erweiterte
   Eigenschaft. Daran erkennt die App ihre Kontakte (auch nach Verlust von `data/`) und schreibt nur geänderte.
   **Von Hand angelegte Kontakte im Ordner werden nie geändert oder gelöscht.** Änderungen, die jemand in Outlook an
@@ -286,6 +289,27 @@ Zusätzlich zu 3CX kann die App dieselben Kontakte in einen Kontaktordner einer 
   | `Mobile2` | Mobiltelefon |
   | `Home`, `Home2` | Telefon privat, Telefon privat 2 |
   | `BusinessFax`, `Other`, `Pager` | Fax geschäftlich, Weiteres Telefon, Pager |
+  | `BusinessStreet`, `BusinessStreet2` | Straße geschäftlich (zwei Zeilen) |
+  | `BusinessPostalCode`, `BusinessCity` | PLZ, Ort geschäftlich |
+  | `BusinessState`, `BusinessCountry` | Bundesland, Land/Region geschäftlich |
+
+- **Adressfelder** (`Business…` oben) gibt es nur in Exchange; 3CX kennt keine Adressen, sie gehen weder in die
+  Importdatei noch an die 3CX-API. Sie werden wie die übrigen Felder unter *Feldzuordnung* belegt. Spalten für die
+  **Firmenadresse** (laut [SuperOffice-Doku](https://docs.superoffice.com/en/api/archive-providers/reference/contactpersonstaticselectionv2)):
+
+  | Feld | Personen-Selektion | Archiv „Person“ |
+  |---|---|---|
+  | `BusinessStreet` | `postAddress/line1` | `personContact/postAddress/line1` |
+  | `BusinessStreet2` | `postAddress/line2` | `personContact/postAddress/line2` |
+  | `BusinessPostalCode` | `postAddress/zip` | `personContact/postAddress/zip` |
+  | `BusinessCity` | `postAddress/city` | `personContact/postAddress/city` |
+  | `BusinessState` | `postAddress/state` | `personContact/postAddress/state` |
+  | `BusinessCountry` | `country` | `personContact/country` |
+
+  Das ist die **Postanschrift** der Firma; für die Besuchsadresse `streetAddress/…` statt `postAddress/…` verwenden
+  (die Adresse der Person selbst wäre `personAddress/…`). Die Spalten müssen zusätzlich unter *Datenquelle → Spalten*
+  eingetragen sein; der Knopf *Standardspalten und -zuordnung für diese Quelle einsetzen* (Tab *Datenquelle*) trägt
+  beides ein. *Datenquelle testen* zeigt, ob SuperOffice die Spalten liefert.
 
 - Fehler beim Exchange-Abgleich beeinträchtigen den 3CX-Teil nicht; der Lauf wird dann als Warnung/Fehler markiert.
 - Microsoft drosselt bei vielen Änderungen; die App wartet dann automatisch (`Retry-After`). Der erste Lauf mit
@@ -320,7 +344,7 @@ Die App braucht ausgehend HTTPS zu `login.microsoftonline.com` und `graph.micros
 ## Betrieb
 
 - *Status*: aktueller Zustand, nächster Lauf, Historie der letzten 50 Läufe (Klick zeigt das Protokoll)
-- *Jetzt synchronisieren* / *Testlauf* startet einen Lauf sofort, *Vollabgleich* lädt dabei alles neu aus SuperOffice
+- *Synchronisieren* / *Testlauf* startet einen Lauf sofort, *Vollabgleich* lädt dabei alles neu aus SuperOffice
 - Protokoll: jede Zeile mit Zeitstempel (Zeitzone aus `TZ`), Zugriffe mit der echten Client-IP
   (hinter dem Reverse Proxy aus `X-Forwarded-For`, siehe [Client-IP hinter dem Proxy](#client-ip-hinter-dem-proxy)).
   - **Logdatei** `data/logs/app.log`, rotierend: Standard 5 Dateien à max. 30 MB

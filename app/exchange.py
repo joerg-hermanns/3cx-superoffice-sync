@@ -52,6 +52,12 @@ FIELD_MAP = [
     ("BusinessFax", "Fax geschäftlich"),
     ("Other", "Weiteres Telefon"),
     ("Pager", "Pager"),
+    ("BusinessStreet", "Straße geschäftlich (businessAddress.street)"),
+    ("BusinessStreet2", "Straße geschäftlich, 2. Zeile (businessAddress.street, neue Zeile)"),
+    ("BusinessPostalCode", "PLZ geschäftlich (businessAddress.postalCode)"),
+    ("BusinessCity", "Ort geschäftlich (businessAddress.city)"),
+    ("BusinessState", "Bundesland geschäftlich (businessAddress.state)"),
+    ("BusinessCountry", "Land geschäftlich (businessAddress.countryOrRegion)"),
 ]
 
 
@@ -70,8 +76,11 @@ def validate(cfg: dict[str, Any]) -> list[str]:
         errors.append("Exchange: Anwendungs-ID (Client-ID) fehlt oder ist keine GUID")
     if not _MAILBOX.match(cfg.get("mailbox", "")):
         errors.append("Exchange: Adresse der Shared-Mailbox fehlt oder ist ungültig")
-    if len(cfg.get("folder", "")) > 200:
-        errors.append("Exchange: Ordnername zu lang")
+    if not cfg.get("use_default_folder"):
+        if not (cfg.get("folder") or "").strip():
+            errors.append("Exchange: Name des Kontaktordners fehlt (oder „Standard-Kontaktordner verwenden“ wählen)")
+        elif len(cfg["folder"]) > 200:
+            errors.append("Exchange: Ordnername zu lang")
     return errors
 
 
@@ -94,6 +103,11 @@ def to_graph(data: dict[str, str]) -> dict[str, Any]:
         "businessPhones": [x for x in (g("Business"), g("Business2")) if x],
         "homePhones": [x for x in (g("Home"), g("Home2")) if x],
         "mobilePhone": g("Mobile2") or None,
+        "businessAddress": {
+            "street": "\n".join(x for x in (g("BusinessStreet"), g("BusinessStreet2")) if x),
+            "postalCode": g("BusinessPostalCode"), "city": g("BusinessCity"),
+            "state": g("BusinessState"), "countryOrRegion": g("BusinessCountry"),
+        },
         "singleValueExtendedProperties": [
             {"id": PROP_FAX, "value": g("BusinessFax")},
             {"id": PROP_OTHER, "value": g("Other")},
@@ -130,7 +144,10 @@ class ExchangeClient:
             raise ExchangeError(" · ".join(errors))
         self.cfg = cfg
         self.mailbox = cfg["mailbox"].strip()
-        self.folder_name = (cfg.get("folder") or "").strip()
+        # Standard-Kontaktordner: Graph-Pfad /users/{mailbox}/contacts adressiert ihn unabhängig von seinem
+        # (sprachabhängigen) Namen – „Kontakte“, „Contacts“, „Contactpersonen“ … – daher kein Namensvergleich
+        self.use_default = bool(cfg.get("use_default_folder"))
+        self.folder_name = "" if self.use_default else (cfg.get("folder") or "").strip()
         self._token = ""
         self._expires = 0.0
         self._token_lock = asyncio.Lock()
@@ -213,11 +230,19 @@ class ExchangeClient:
     # --- Ordner --------------------------------------------------------------------------
 
     def _contacts_path(self) -> str:
-        return f"contactFolders/{self.folder_id}/contacts" if self.folder_id else "contacts"
+        return "contacts" if self.use_default else f"contactFolders/{self.folder_id}/contacts"
+
+    @property
+    def where(self) -> str:
+        return "Standard-Kontaktordner" if self.use_default else f"Ordner „{self.folder_name}“"
 
     async def find_folder(self) -> str | None:
-        """ID des konfigurierten Kontaktordners (oberste Ebene); None = existiert nicht. Leer = Standardordner."""
-        if not self.folder_name:
+        """ID des konfigurierten Kontaktordners (oberste Ebene); None = existiert nicht. "" = Standardordner."""
+        if self.use_default:
+            # existiert immer; Abruf prüft nur Zugriff und Mailbox
+            resp = await self._request("GET", "contacts", params={"$top": 1, "$select": "id"})
+            if resp.status_code != 200:
+                self._fail(resp, "Standard-Kontaktordner lesen")
             return ""
         name = self.folder_name.replace("'", "''")
         resp = await self._request("GET", "contactFolders",
