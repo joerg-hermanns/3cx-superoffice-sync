@@ -12,8 +12,9 @@ services:
       # Konfiguration, Datenbank, Importdatei und access.txt – direkt auf dem Host bearbeitbar
       - ./data:/data
     logging:
+      # Rotation der Ausgabe von "docker compose logs" (die App schreibt zusätzlich data/logs/app.log)
       driver: json-file
-      options: { max-size: "10m", max-file: "3" }
+      options: { max-size: "${DOCKER_LOG_MAX_SIZE:-30m}", max-file: "${DOCKER_LOG_MAX_FILES:-5}" }
 
 networks:
   backend:

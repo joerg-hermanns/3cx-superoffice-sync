@@ -257,7 +257,14 @@ Verwendete 3CX-Felder: `FirstName`, `LastName`, `CompanyName`, `Title`, `Departm
 
 - *Status*: aktueller Zustand, nächster Lauf, Historie der letzten 50 Läufe (Klick zeigt das Protokoll)
 - *Jetzt synchronisieren* / *Testlauf* startet einen Lauf sofort, *Vollabgleich* lädt dabei alles neu aus SuperOffice
-- Logs des Containers: `docker compose logs -f`
+- Protokoll: jede Zeile mit Zeitstempel (Zeitzone aus `TZ`), Zugriffe mit der echten Client-IP
+  (hinter dem Reverse Proxy aus `X-Forwarded-For`, siehe [Client-IP hinter dem Proxy](#client-ip-hinter-dem-proxy)).
+  - **Logdatei** `data/logs/app.log`, rotierend: Standard 5 Dateien à max. 30 MB
+    (`app.log`, `app.log.1` … `app.log.4`). Einstellbar unter *Konfiguration → Protokoll*, gilt sofort.
+  - **Container-Ausgabe**: `docker compose logs -f`, ebenfalls rotierend (Standard 5 × 30 MB), einstellbar über
+    `DOCKER_LOG_MAX_SIZE` / `DOCKER_LOG_MAX_FILES` in der `.env` (wirkt nach `docker compose up -d`).
+  - Zugriffe auf `/healthz`, `/api/status` und `/static/` werden nicht protokolliert; Query-Strings (z. B. OAuth-Codes)
+    ebenfalls nicht.
 - Update: `git pull && docker compose build && docker compose up -d`
 
 **Hinweis:** Wird die Schlüsselspalte geändert oder der Ordner `data` gelöscht, kennt die App ihre bereits

@@ -224,6 +224,21 @@
     </div>
   </section>
 
+  <section class="card" id="protokoll">
+    <h2>Protokoll (Logdatei)</h2>
+    <div class="grid">
+      <label>Maximale Größe je Datei (MB)
+        <input type="number" name="logging_max_mb" min="1" max="1000" value="{{ cfg.logging.max_mb }}">
+      </label>
+      <label>Anzahl Dateien
+        <input type="number" name="logging_files" min="1" max="50" value="{{ cfg.logging.files }}">
+        <small>Aktuelle Datei plus ältere; ist die aktuelle voll, wird rotiert und die älteste gelöscht.</small>
+      </label>
+    </div>
+    <p class="muted small">Die App schreibt nach <code>data/logs/app.log</code> (ältere: <code>app.log.1</code> …) und zusätzlich
+      nach <code>docker compose logs</code>. Änderungen gelten sofort nach dem Speichern.</p>
+  </section>
+
   <section class="card" id="zuordnung">
     <h2>Feldzuordnung (3CX-Feld ← Spalten der Quelle)</h2>
     <p class="muted small">Platzhalter in geschweiften Klammern, z. B. <code>{firstName} {lastName}</code> oder <code>{personContact/name}</code>,

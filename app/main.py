@@ -24,7 +24,7 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import access as acc
-from . import db
+from . import db, logsetup
 from .proxy import TrustedProxyMiddleware
 from .config import SECRET_FIELDS, load_config, preset, save_config
 from .crypto import verify_password
@@ -39,10 +39,12 @@ from .importfile import (MAX_BYTES, ImportError_, current_file, guess_key, read_
 from .sync import THREECX_FIELDS, build_contact, load_source
 from .threecx import ThreeCXClient, ThreeCXError
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logsetup.setup()
 log = logging.getLogger("app")
 
 settings.validate()
+_log_cfg = load_config().get("logging", {})
+logsetup.configure_file(_log_cfg.get("max_mb"), _log_cfg.get("files"))
 
 BASE = Path(__file__).parent
 
@@ -93,6 +95,27 @@ async def access_list_guard(request: Request, call_next):
         f"<p>Das Webinterface kann von Ihrer Adresse ({html.escape(ip)}) nicht benutzt werden.</p>",
         status_code=403, headers={"Cache-Control": "no-store"},
     )
+
+
+_access_log = logging.getLogger("http")
+_QUIET_PATHS = ("/healthz", "/api/status")  # Healthcheck und Status-Abfrage der Statusseite (alle 5 s)
+
+
+@app.middleware("http")
+async def access_logger(request: Request, call_next):
+    """Zugriffsprotokoll mit der echten Client-IP (nach Auswertung von X-Forwarded-For durch
+    TrustedProxyMiddleware). Ohne Query-String, damit z. B. OAuth-Codes nicht im Log landen."""
+    start = time.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        path = request.url.path
+        if path not in _QUIET_PATHS and not path.startswith("/static/"):
+            _access_log.info('%s "%s %s" %d %d ms', _client_ip(request), request.method, path, status,
+                             (time.perf_counter() - start) * 1000)
 
 
 # Muss als letztes hinzugefügt werden (= äußerste Schicht): setzt die echte Client-IP vor allen anderen Prüfungen
@@ -350,6 +373,8 @@ async def config_save(request: Request):
     s["incremental"] = on("sync_incremental")
     s["full_sync_hours"] = _int(f("sync_full_sync_hours"), 24, 1, 720)
 
+    cfg["logging"]["max_mb"], cfg["logging"]["files"] = logsetup.clamp(f("logging_max_mb"), f("logging_files"))
+
     wh = cfg["webhook"]
     wh["public_url"] = f("webhook_public_url").rstrip("/")
     wh["delay_seconds"] = _int(f("webhook_delay_seconds"), 60, 5, 3600)
@@ -419,6 +444,7 @@ async def config_save(request: Request):
     else:
         request.session["flash"] = ("ok", "Konfiguration gespeichert.")
     save_config(cfg)
+    logsetup.configure_file(cfg["logging"]["max_mb"], cfg["logging"]["files"])
     scheduler.wake()
     return RedirectResponse("/config", status_code=303)
 

@@ -103,6 +103,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "webhook_id": "",  # ID des in SuperOffice registrierten Webhooks
         "delay_seconds": 60,  # Ereignisse sammeln, dann einmal abgleichen
     },
+    "logging": {
+        "max_mb": 30,  # maximale Größe je Logdatei (data/logs/app.log)
+        "files": 5,  # Anzahl Dateien insgesamt (aktuelle + ältere)
+    },
     "mapping": DEFAULT_MAPPING,
 }
 
