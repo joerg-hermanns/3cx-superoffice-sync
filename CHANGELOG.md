@@ -3,6 +3,18 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.5.0 – 2026-12-04
+**Abgleich mit einer Shared-Mailbox in Exchange Online**
+- Neuer Tab *Exchange* in der Konfiguration: Shared-Mailbox, Kontaktordner (Standard `SuperOffice`, wird angelegt),
+  Tenant-ID, Client-ID und geheimer Clientschlüssel (verschlüsselt gespeichert), Knopf *Exchange testen*.
+- Jeder Lauf überträgt die Kontakte zusätzlich per Microsoft Graph in den Ordner: neu, geändert, gelöscht – mit
+  derselben Bereinigung, denselben Regeln für Übersprungene und demselben Löschschutz wie für 3CX.
+- Automatische Feldzuordnung (Name, Firma, Position, Abteilung, E-Mail, alle Telefonfelder inkl. Fax/Pager).
+- Zuordnung über eine erweiterte Eigenschaft am Kontakt; nur geänderte Kontakte werden geschrieben, von Hand
+  angelegte Kontakte bleiben unberührt. Doppelte Kontakte der App werden entfernt.
+- Drosselung durch Microsoft (429/503) wird mit `Retry-After` abgewartet; max. 4 gleichzeitige Anfragen.
+- Testlauf zeigt auch die Exchange-Änderungen, ohne etwas zu schreiben.
+
 ## 1.4.0 – 2026-12-04
 **Rufnummern-Bereinigung und Versionierung**
 - Rufnummern werden **immer** bereinigt statt den Datensatz zu überspringen: ungültige Zeichen (Buchstaben,

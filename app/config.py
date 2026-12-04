@@ -103,6 +103,15 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "webhook_id": "",  # ID des in SuperOffice registrierten Webhooks
         "delay_seconds": 60,  # Ereignisse sammeln, dann einmal abgleichen
     },
+    "exchange": {
+        # Zusätzlicher Abgleich mit einem Kontaktordner einer Shared-Mailbox in Exchange Online (Microsoft Graph)
+        "enabled": False,
+        "tenant_id": "",  # Verzeichnis-ID (Entra ID)
+        "client_id": "",  # Anwendungs-ID der App-Registrierung
+        "client_secret": "",
+        "mailbox": "",  # z. B. kontakte@firma.de
+        "folder": "SuperOffice",  # Kontaktordner in der Mailbox; leer = Standardordner „Kontakte“
+    },
     "logging": {
         "max_mb": 30,  # maximale Größe je Logdatei (data/logs/app.log)
         "files": 5,  # Anzahl Dateien insgesamt (aktuelle + ältere)
@@ -117,6 +126,7 @@ SECRET_FIELDS: list[tuple[str, str]] = [
     ("superoffice", "private_key"),
     ("superoffice", "refresh_token"),
     ("threecx", "client_secret"),
+    ("exchange", "client_secret"),
 ]
 
 _lock = threading.Lock()

@@ -15,9 +15,11 @@ Synchronisiert eine SuperOffice-Selektion (oder eine Archiv-Abfrage) regelmäßi
 - Bereinigung (abschaltbar): E-Mail-Adressen
   (`Max Muster <max@firma.de>` → `max@firma.de`, `mailto:` entfernt, bei mehreren Adressen die erste;
   ohne erkennbare Adresse bleibt das Feld leer)
+- Optional zusätzlich: Abgleich der Kontakte mit einem Kontaktordner einer **Shared-Mailbox in Exchange Online**
+  (Microsoft Graph), siehe [Abgleich mit einer Shared-Mailbox](#abgleich-mit-einer-shared-mailbox-exchange-online)
 - Testlauf-Funktion (zeigt, was passieren würde, ohne etwas zu ändern)
 - Login mit einem Benutzer aus der `.env`; Passwort nur als PBKDF2-SHA256-Hash (600 000 Iterationen) gespeichert
-- API-Secrets (SuperOffice, 3CX) liegen verschlüsselt (Fernet) im Datenordner
+- API-Secrets (SuperOffice, 3CX, Exchange) liegen verschlüsselt (Fernet) im Datenordner
 - Zugriffsliste: Webinterface nur von erlaubten IP-Adressen, Netzen oder DNS-Namen erreichbar (`data/access.txt`)
 
 ## Installation
@@ -260,6 +262,60 @@ Bei einem selbstsignierten Zertifikat „TLS-Zertifikat prüfen“ deaktivieren.
 
 Verwendete 3CX-Felder: `FirstName`, `LastName`, `CompanyName`, `Title`, `Department`, `Email`,
 `Business`, `Business2`, `Mobile2`, `Home`, `Home2`, `BusinessFax`, `Other`, `Pager`.
+
+## Abgleich mit einer Shared-Mailbox (Exchange Online)
+
+Zusätzlich zu 3CX kann die App dieselben Kontakte in einen Kontaktordner einer Shared-Mailbox in Microsoft 365
+übertragen (anlegen, ändern, löschen). Einstellungen unter *Konfiguration → Exchange*.
+
+- Übertragen werden genau die Kontakte, die auch nach 3CX gehen – mit derselben Bereinigung, denselben Regeln für
+  übersprungene Datensätze und demselben Löschschutz (*Kontakte löschen* / *max. Anteil*).
+- Standard-Ordner ist `SuperOffice` (wird beim ersten Lauf angelegt); leer = Standardordner „Kontakte“ der Mailbox.
+- Jeder von der App angelegte Kontakt trägt seinen SuperOffice-Schlüssel und eine Prüfsumme als erweiterte
+  Eigenschaft. Daran erkennt die App ihre Kontakte (auch nach Verlust von `data/`) und schreibt nur geänderte.
+  **Von Hand angelegte Kontakte im Ordner werden nie geändert oder gelöscht.** Änderungen, die jemand in Outlook an
+  einem synchronisierten Kontakt vornimmt, werden bei der nächsten Änderung in SuperOffice überschrieben.
+- Felder werden automatisch zugeordnet (die Tabelle steht auch im Tab *Exchange*):
+
+  | 3CX-Feld | Exchange-Kontakt |
+  |---|---|
+  | `FirstName`, `LastName` | Vorname, Nachname; Anzeigename „Vorname Nachname“ (ohne Namen: Firma) |
+  | `CompanyName`, `Title`, `Department` | Firma, Position, Abteilung |
+  | `Email` | E-Mail |
+  | `Business`, `Business2` | Telefon geschäftlich, Telefon geschäftlich 2 |
+  | `Mobile2` | Mobiltelefon |
+  | `Home`, `Home2` | Telefon privat, Telefon privat 2 |
+  | `BusinessFax`, `Other`, `Pager` | Fax geschäftlich, Weiteres Telefon, Pager |
+
+- Fehler beim Exchange-Abgleich beeinträchtigen den 3CX-Teil nicht; der Lauf wird dann als Warnung/Fehler markiert.
+- Microsoft drosselt bei vielen Änderungen; die App wartet dann automatisch (`Retry-After`). Der erste Lauf mit
+  mehreren Tausend Kontakten kann deshalb einige Minuten dauern.
+
+### Einrichtung in Microsoft 365
+
+1. **Entra ID → App-Registrierungen → Neue Registrierung** (Name z. B. `3CX-SuperOffice-Sync`, nur dieses
+   Verzeichnis, keine Umleitungs-URI). *Anwendungs-ID (Client-ID)* und *Verzeichnis-ID (Tenant-ID)* notieren.
+2. **Zertifikate & Geheimnisse → Neuer geheimer Clientschlüssel** – den *Wert* sofort kopieren.
+   Ablaufdatum notieren und den Schlüssel rechtzeitig erneuern.
+3. Zugriff auf die Mailbox erteilen – **empfohlen: RBAC für Anwendungen**, beschränkt auf diese eine Mailbox
+   (Exchange Online PowerShell; die Objekt-ID steht unter *Unternehmensanwendungen* bei der App):
+
+   ```powershell
+   Connect-ExchangeOnline
+   New-ServicePrincipal -AppId <Client-ID> -ObjectId <Objekt-ID der Unternehmensanwendung> -DisplayName "3CX-SuperOffice-Sync"
+   New-ManagementScope -Name "3CX-Sync Kontakte" -RecipientRestrictionFilter "PrimarySmtpAddress -eq 'kontakte@firma.de'"
+   New-ManagementRoleAssignment -App <Client-ID> -Role "Application Contacts.ReadWrite" -CustomResourceScope "3CX-Sync Kontakte"
+   Test-ServicePrincipalAuthorization -Identity <Client-ID> -Resource kontakte@firma.de
+   ```
+
+   In diesem Fall in Entra ID **keine** Graph-Berechtigung `Contacts.ReadWrite` erteilen – die gälte zusätzlich für
+   alle Postfächer. *Alternative* (einfacher, aber mandantenweit): *API-Berechtigungen → Microsoft Graph →
+   Anwendungsberechtigungen → `Contacts.ReadWrite`* und *Administratorzustimmung erteilen*.
+   Neue Berechtigungen wirken teils erst nach bis zu einer Stunde.
+4. In der App unter *Konfiguration → Exchange* Mailbox, Ordner, Tenant-ID, Client-ID und Schlüssel eintragen,
+   Haken setzen → **Speichern** → **„Exchange testen“**. Danach einen **Testlauf** starten.
+
+Die App braucht ausgehend HTTPS zu `login.microsoftonline.com` und `graph.microsoft.com`.
 
 ## Betrieb
 

@@ -34,6 +34,7 @@ from .settings import settings
 from .superoffice import (CLAIM_CTX, CLAIM_SYSTEM_TOKEN, PAGE_SIZE_DEFAULT, WEBHOOK_EVENTS,
                           WEBHOOK_STATES, SuperOfficeClient, SuperOfficeError, authorize_url,
                           clamp_page_size, exchange_code, jwt_claims, new_state, webhook_signature)
+from .exchange import FIELD_MAP as EXCHANGE_FIELDS, ExchangeClient, ExchangeError, validate as validate_exchange
 from .export3cx import export_file, export_info
 from .importfile import (MAX_BYTES, ImportError_, current_file, guess_key, read_rows,
                          store_upload, suggest_mapping)
@@ -335,7 +336,7 @@ def _config_view(request: Request, cfg: dict[str, Any], **extra: Any) -> HTMLRes
         request, "config.html", cfg=cfg, secret_set=secret_set, fields=THREECX_FIELDS,
         default_redirect=str(request.url_for("oauth_callback")), managed=db.count_mappings(),
         presets={m: preset(m) for m in ("selection", "archive")},
-        webhook_target=_webhook_target(cfg),
+        webhook_target=_webhook_target(cfg), exchange_fields=EXCHANGE_FIELDS,
         webhook_last=db.get_state("last_webhook_at"), webhook_last_event=db.get_state("last_webhook_event"),
         full_last=db.get_state("last_full_at"), source_last=db.get_state("last_source_at"),
         flash=extra.pop("flash", None) or request.session.pop("flash", None), **extra,
@@ -401,6 +402,12 @@ async def config_save(request: Request):
     t["client_id"] = f("threecx_client_id")
     t["verify_tls"] = on("threecx_verify_tls")
 
+    ex = cfg["exchange"]
+    ex["enabled"] = on("exchange_enabled")
+    for key in ("tenant_id", "client_id", "mailbox", "folder"):
+        ex[key] = f(f"exchange_{key}")
+    ex["folder"] = ex["folder"].strip("/\\ ")
+
     for section, key in SECRET_FIELDS:
         name = f"{section}_{key}"
         value = str(form.get(name, "")).strip()
@@ -435,6 +442,9 @@ async def config_save(request: Request):
         errors.append("Die öffentliche URL für Webhooks muss mit https:// beginnen")
     if any(not re.fullmatch(r"[A-Za-z0-9_/.]+", c) for c in so["updated_columns"]):
         errors.append("Ungültiger Spaltenname bei den Änderungsdatum-Spalten")
+    errors += validate_exchange(ex)
+    if ex["enabled"] and not ex["client_secret"]:
+        errors.append("Exchange: Geheimer Clientschlüssel fehlt")
     if errors:
         cfg["_warnings"] = old.get("_warnings", [])
         return _config_view(request, cfg, flash=("err", " · ".join(errors)))
@@ -779,6 +789,24 @@ async def test_3cx(request: Request):
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "error": f"{exc.__class__.__name__}: {exc}"}
     return {"ok": True, "contacts": len(ids)}
+
+
+@app.post("/api/test/exchange")
+async def test_exchange(request: Request):
+    require_user(request)
+    check_csrf(request, request.headers.get("X-CSRF-Token"))
+    cfg = load_config()
+    try:
+        async with ExchangeClient(cfg["exchange"]) as ex:
+            exists = await ex.ensure_folder(create=False)
+            items = await ex.list_contacts() if exists else []
+            folder = f"Ordner „{ex.folder_name}“" if ex.folder_name else "Standard-Kontaktordner"
+    except ExchangeError as exc:
+        return {"ok": False, "error": str(exc)}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"{exc.__class__.__name__}: {exc}"}
+    return {"ok": True, "mailbox": cfg["exchange"]["mailbox"], "folder": folder, "folder_exists": exists,
+            "contacts": len(items), "managed": sum(1 for i in items if i["key"])}
 
 
 # --- OAuth (nur Modus "refresh_token") ------------------------------------------------------

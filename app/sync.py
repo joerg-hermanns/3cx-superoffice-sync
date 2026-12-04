@@ -11,6 +11,7 @@ from typing import Any
 
 from . import db
 from .config import update_secret
+from .exchange import ExchangeClient, ExchangeError, graph_hash, to_graph, with_marker
 from .export3cx import PART_SIZE, write_export
 from .importfile import ImportError_, current_file, read_rows
 from .settings import settings
@@ -341,7 +342,8 @@ async def run_sync(cfg: dict[str, Any], log: RunLogger, dry_run: bool = False,
         raise ValueError("Keine Feldzuordnung konfiguriert")
     prefix = "[Testlauf] " if dry_run else ""
     if dry_run:
-        log.info("Testlauf: es werden keine Änderungen in 3CX vorgenommen")
+        log.info("Testlauf: es werden keine Änderungen in 3CX" + (" und Exchange" if cfg.get("exchange", {}).get("enabled") else "")
+                 + " vorgenommen")
 
     # 1. Quelle lesen
     rows, key_col, desc = await load_source(cfg, log, full=full, persist=not dry_run)
@@ -375,6 +377,23 @@ async def run_sync(cfg: dict[str, Any], log: RunLogger, dry_run: bool = False,
             log.warn(f"{key}: doppelt in der Quelle – letzter Eintrag gewinnt")
         contacts[key] = data
     log.info(f"{len(contacts)} Kontakte zu synchronisieren, {s['skipped']} übersprungen")
+
+    status, message = await _sync_threecx(cfg, log, contacts, dry_run, prefix)
+    if cfg.get("exchange", {}).get("enabled"):
+        ex_status, ex_message = await sync_exchange(cfg, log, contacts, dry_run)
+        status = max(status, ex_status, key=_STATUS_ORDER.index)
+        message = f"{message} · {ex_message}"
+    return status, message
+
+
+_STATUS_ORDER = ["success", "warning", "error"]
+
+
+async def _sync_threecx(cfg: dict[str, Any], log: RunLogger, contacts: dict[str, dict[str, str]],
+                        dry_run: bool, prefix: str) -> tuple[str, str]:
+    """Ziel 3CX: Importdatei erzeugen oder direkt per API abgleichen."""
+    s = log.stats
+    sync_cfg = cfg["sync"]
 
     # 3a. Ziel: CSV-Datei für den manuellen Import in 3CX
     if sync_cfg.get("target", "api") == "csv":
@@ -478,6 +497,97 @@ async def run_sync(cfg: dict[str, Any], log: RunLogger, dry_run: bool = False,
     summary = (f"{prefix}Neu {s['created']}, geändert {s['updated']}, gelöscht {s['deleted']}, "
                f"unverändert {s['unchanged']}, übersprungen {s['skipped']}, Fehler {s['errors']}")
     log.info(summary)
+    return status, message or summary
+
+
+EXCHANGE_CHUNK = 200  # Aufträge je Block (Fortschrittsmeldung danach)
+
+
+async def sync_exchange(cfg: dict[str, Any], log: RunLogger, contacts: dict[str, dict[str, str]],
+                        dry_run: bool = False) -> tuple[str, str]:
+    """Gleicht die Kontakte mit dem Kontaktordner der Shared-Mailbox ab. Liefert (status, kurzmeldung)."""
+    ex_cfg, sync_cfg = cfg["exchange"], cfg["sync"]
+    prefix = "[Testlauf] " if dry_run else ""
+    st = {"created": 0, "updated": 0, "deleted": 0, "unchanged": 0, "errors": 0}
+    try:
+        async with ExchangeClient(ex_cfg) as ex:
+            where = f"Ordner „{ex.folder_name}“" if ex.folder_name else "Standard-Kontaktordner"
+            found = await ex.ensure_folder(create=not dry_run)
+            existing = await ex.list_contacts() if found else []
+            if not found:
+                log.info(f"{prefix}Exchange: {where} existiert noch nicht und wird beim ersten echten Lauf angelegt")
+            managed: dict[str, dict[str, Any]] = {}
+            dupes: list[dict[str, Any]] = []
+            for item in existing:  # Kontakte ohne eigenen Schlüssel (von Hand angelegt) bleiben unberührt
+                if not item["key"]:
+                    continue
+                if item["key"] in managed:
+                    dupes.append(item)
+                else:
+                    managed[item["key"]] = item
+            log.info(f"Exchange {ex.mailbox}, {where}: {len(existing)} Kontakte, "
+                     f"{len(managed)} davon von dieser App verwaltet")
+
+            def job(kind: str, label: str, action) -> Any:
+                async def run() -> None:
+                    try:
+                        if not dry_run:
+                            await action()
+                        st[kind] += 1
+                        _detail(log, st[kind], f"{prefix}Exchange {label}")
+                    except ExchangeError as exc:
+                        st["errors"] += 1
+                        if st["errors"] <= MAX_DETAIL_LINES:
+                            log.error(f"Exchange {label}: {exc}")
+                return run
+
+            jobs = []
+            for key, data in contacts.items():
+                body = to_graph(data)
+                h = graph_hash(body)
+                item = managed.get(key)
+                name = display_name(data)
+                if item and item["hash"] == h:
+                    st["unchanged"] += 1
+                    continue
+                full_body = with_marker(body, key, h)
+                if item:
+                    async def update(cid=item["id"], b=full_body) -> None:
+                        if not await ex.update_contact(cid, b):  # zwischenzeitlich gelöscht
+                            await ex.create_contact(b)
+                    jobs.append(job("updated", f"aktualisiert: {name}", update))
+                else:
+                    jobs.append(job("created", f"neu: {name}", lambda b=full_body: ex.create_contact(b)))
+
+            removed = [managed[k] for k in managed if k not in contacts]
+            message = ""
+            if removed and not sync_cfg.get("delete_removed", True):
+                log.info(f"Exchange: {len(removed)} Kontakte nicht mehr in der Quelle – Löschen ist deaktiviert")
+                removed = []
+            elif removed:
+                limit = int(sync_cfg.get("max_delete_percent", 30))
+                pct = len(removed) * 100 / max(1, len(managed))
+                if len(managed) >= 10 and pct > limit:
+                    message = (f"Exchange: Löschen übersprungen – {len(removed)} von {len(managed)} Kontakten "
+                               f"({pct:.0f} %) würden gelöscht, Grenze {limit} %")
+                    log.warn(message)
+                    removed = []
+            for item, note in [(r, "") for r in removed] + [(d, " (doppelt)") for d in dupes]:
+                label = f"gelöscht: {item['displayName'] or item['key']}{note}"
+                jobs.append(job("deleted", label, lambda cid=item["id"]: ex.delete_contact(cid)))
+
+            for i in range(0, len(jobs), EXCHANGE_CHUNK):
+                await asyncio.gather(*(j() for j in jobs[i:i + EXCHANGE_CHUNK]))
+                if len(jobs) > EXCHANGE_CHUNK and i + EXCHANGE_CHUNK < len(jobs):
+                    log.info(f"Exchange: {i + EXCHANGE_CHUNK} von {len(jobs)} Änderungen übertragen …")
+    except ExchangeError as exc:
+        log.error(f"Exchange: {exc}")
+        return "error", f"Exchange fehlgeschlagen: {exc}"[:400]
+
+    summary = (f"{prefix}Exchange: neu {st['created']}, geändert {st['updated']}, gelöscht {st['deleted']}, "
+               f"unverändert {st['unchanged']}, Fehler {st['errors']}")
+    log.info(summary)
+    status = "warning" if st["errors"] or message else "success"
     return status, message or summary
 
 

@@ -141,6 +141,11 @@
           dl.appendChild(el("br"));
         });
         body.appendChild(dl);
+      } else if (which === "exchange") {
+        body.appendChild(el("div", d.folder_exists
+          ? `Verbindung zu Exchange erfolgreich – ${d.mailbox}, ${d.folder}: ${d.contacts} Kontakte, davon ${d.managed} von dieser App verwaltet.`
+          : `Verbindung zu Exchange erfolgreich – ${d.mailbox}: ${d.folder} existiert noch nicht und wird beim ersten Lauf angelegt.`,
+          "flash flash-ok"));
       } else if (which === "3cx") {
         body.appendChild(el("div", `Verbindung zu 3CX erfolgreich – ${d.contacts} Kontakte im Firmen-Telefonbuch.`, "flash flash-ok"));
       } else {

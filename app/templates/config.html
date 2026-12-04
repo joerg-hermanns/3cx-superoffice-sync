@@ -23,7 +23,7 @@
 
 <div data-tabs>
 <nav class="tabs" aria-label="Bereiche der Konfiguration">
-  <a href="#sync">Synchronisation</a><a href="#quelle">Datenquelle</a><a href="#superoffice">SuperOffice-Anmeldung</a><a href="#zuordnung">Feldzuordnung</a><a href="#protokoll">Protokoll</a>
+  <a href="#sync">Synchronisation</a><a href="#quelle">Datenquelle</a><a href="#superoffice">SuperOffice-Anmeldung</a><a href="#zuordnung">Feldzuordnung</a><a href="#exchange">Exchange</a><a href="#protokoll">Protokoll</a>
 </nav>
 
 <form method="post" action="/config" id="cfgform" autocomplete="off">
@@ -272,6 +272,39 @@
     <datalist id="tcxfields">{% for f in fields %}<option value="{{ f }}">{% endfor %}</datalist>
   </section>
 
+  <section class="card" id="exchange-mailbox" data-tab="exchange">
+    <h2>Abgleich mit einer Shared-Mailbox (Exchange Online)</h2>
+    <label class="check"><input type="checkbox" name="exchange_enabled" {% if cfg.exchange.enabled %}checked{% endif %}>
+      Kontakte bei jedem Lauf zusätzlich in einen Kontaktordner der Shared-Mailbox übertragen</label>
+    <div class="grid">
+      <label>Shared-Mailbox (E-Mail-Adresse)
+        <input type="email" name="exchange_mailbox" value="{{ cfg.exchange.mailbox }}" placeholder="kontakte@firma.de">
+      </label>
+      <label>Kontaktordner
+        <input type="text" name="exchange_folder" value="{{ cfg.exchange.folder }}" placeholder="leer = Standardordner „Kontakte“">
+        <small>Wird beim ersten Lauf angelegt. Ein eigener Ordner wird empfohlen.</small>
+      </label>
+      <label>Verzeichnis-ID (Tenant-ID)
+        <input type="text" name="exchange_tenant_id" value="{{ cfg.exchange.tenant_id }}" placeholder="00000000-0000-0000-0000-000000000000">
+      </label>
+      <label>Anwendungs-ID (Client-ID)
+        <input type="text" name="exchange_client_id" value="{{ cfg.exchange.client_id }}" placeholder="00000000-0000-0000-0000-000000000000">
+      </label>
+      {{ secret("exchange_client_secret", "Geheimer Clientschlüssel") }}
+    </div>
+    <p class="muted small">App-Registrierung in Entra ID mit geheimem Clientschlüssel. Zugriff empfohlen per
+      <b>RBAC für Anwendungen</b> in Exchange Online, beschränkt auf diese eine Mailbox (Rolle <code>Application Contacts.ReadWrite</code>);
+      alternativ die Graph-Anwendungsberechtigung <code>Contacts.ReadWrite</code> – die gilt aber für alle Postfächer. Befehle im README.
+      Übertragen werden dieselben Kontakte wie nach 3CX (gleiche Bereinigung, gleiche Regeln für Übersprungene und Löschschutz).
+      Nur Kontakte, die diese App angelegt hat, werden geändert oder gelöscht; von Hand angelegte Kontakte im Ordner bleiben unberührt.</p>
+    <h3>Feldzuordnung (automatisch)</h3>
+    <table class="small">
+      <thead><tr><th>3CX-Feld (aus der Feldzuordnung)</th><th>Exchange-Kontakt</th></tr></thead>
+      <tbody>{% for f, label in exchange_fields %}<tr><td><code>{{ f }}</code></td><td>{{ label }}</td></tr>{% endfor %}</tbody>
+    </table>
+    <p class="muted small">Anzeigename „Vorname Nachname“ (ohne Namen: Firma), Speichern unter „Nachname, Vorname“.</p>
+  </section>
+
   <section class="card" id="logdatei" data-tab="protokoll">
     <h2>Protokoll (Logdatei)</h2>
     <div class="grid">
@@ -287,10 +320,11 @@
       nach <code>docker compose logs</code>. Änderungen gelten sofort nach dem Speichern.</p>
   </section>
 
-  <div class="actions sticky" data-tab="sync quelle superoffice zuordnung protokoll">
+  <div class="actions sticky" data-tab="sync quelle superoffice zuordnung exchange protokoll">
     <button type="submit" class="primary">Speichern</button>
     <button type="button" data-test="superoffice">Datenquelle testen</button>
     <button type="button" data-test="3cx" data-target="api">3CX testen</button>
+    <button type="button" data-test="exchange">Exchange testen</button>
     <span class="muted small">Speichern übernimmt die Einstellungen aller Tabs. Tests verwenden die <b>gespeicherte</b> Konfiguration.</span>
   </div>
 </form>
@@ -299,7 +333,7 @@
 <form method="post" action="/webhook/unregister" id="wh_unregister" hidden
       onsubmit="return confirm('Webhook in SuperOffice löschen?')"><input type="hidden" name="csrf" value="{{ csrf }}"></form>
 
-<section class="card" id="testresult" data-tab="sync quelle superoffice zuordnung protokoll" hidden>
+<section class="card" id="testresult" data-tab="sync quelle superoffice zuordnung exchange protokoll" hidden>
   <h2>Testergebnis</h2>
   <div id="testbody"></div>
 </section>
