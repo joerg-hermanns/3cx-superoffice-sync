@@ -3,6 +3,11 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.7.2 – 2026-12-05
+- `docker-compose.yml`: `pull_policy: build` – `docker compose up` baut das Image immer lokal und versucht nicht
+  mehr, `3cx-superoffice-sync:latest` aus dem Docker Hub zu laden („pull access denied … may require 'docker login'“
+  beim ersten Start ohne `--build`).
+
 ## 1.7.1 – 2026-12-05
 - Referenzsprache ist jetzt **Englisch**: Die Texte im Code sind englisch, die deutschen Texte stehen in
   `app/locales/de/*.json` (Schlüssel = englischer Originaltext). Voreinstellung der Oberfläche bleibt Deutsch.

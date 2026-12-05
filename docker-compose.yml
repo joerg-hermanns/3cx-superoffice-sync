@@ -2,6 +2,8 @@ services:
   sync:
     build: .
     image: 3cx-superoffice-sync:latest
+    # Das Image gibt es nur lokal: immer bauen, nie versuchen, es aus dem Docker Hub zu laden
+    pull_policy: build
     container_name: 3cx-superoffice-sync
     restart: unless-stopped
     env_file: .env
