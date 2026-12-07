@@ -231,7 +231,13 @@ async def _fetch_changes(so: SuperOfficeClient, so_cfg: dict[str, Any], key_col:
     if log:
         cutoff = date.fromisoformat(day)
         stale = sum(1 for r in loaded if _not_changed_since(r, cols, cutoff))
-        if stale:
+        if stale and len(loaded) >= len(keys):
+            # Filter komplett ignoriert (alle Mitglieder zurückgeliefert): ab jetzt direkt Vollabruf,
+            # bis sich die Abfrage ändert (neuer Fingerabdruck) – spart den zusätzlichen Schlüssel-Abruf
+            db.set_state(change_filter_ignored=source_fingerprint(so_cfg))
+            log.warn(t("SuperOffice ignores the change filter for this source ({stale} of {total} returned records were last modified before {day}). The sync is still correct; from now on every run loads all records directly. Changing the modification-date columns makes the app try the filter again.",
+                       stale=stale, total=len(loaded), day=day))
+        elif stale:
             log.warn(t("SuperOffice did not (fully) apply the change filter: {stale} of {total} returned records were last modified before {day}. The sync is still correct but saves no data.",
                        stale=stale, total=len(loaded), day=day))
         log.info(t("Incremental fetch: {members} members – {new} new, {changed} changed, {removed} no longer included ({loaded} records modified after {day} loaded, the rest from the stored snapshot)",
@@ -305,6 +311,8 @@ async def load_source(cfg: dict[str, Any], log: RunLogger | None = None,
         reason = t("incremental fetch is disabled")
     elif db.get_state("source_fingerprint") != fingerprint or not last_full or not last_source:
         reason = t("no valid stored snapshot yet")
+    elif db.get_state("change_filter_ignored") == fingerprint:
+        reason = t("SuperOffice ignores the change filter for this source")
     elif started - last_full >= max_age:
         reason = t("last full fetch older than {hours:.0f} h", hours=max_age.total_seconds() / 3600)
 
@@ -374,7 +382,11 @@ async def run_sync(cfg: dict[str, Any], log: RunLogger, dry_run: bool = False,
             continue
         if not any(data.get(f) for f in NAME_FIELDS):
             s["skipped"] += 1
-            log.warn(t("{key}: neither name nor company – skipped", key=key))
+            cols = list(dict.fromkeys(c for m in mapping if m.get("field") in NAME_FIELDS
+                                      for c in re.findall(r"\{([^{}]+)\}", m.get("template", ""))))
+            log.warn(t("{key}: neither name nor company – skipped (empty in the source: {columns})",
+                       key=key, columns=", ".join(cols)) if cols
+                     else t("{key}: neither name nor company – skipped", key=key))
             continue
         if sync_cfg.get("skip_without_number", True) and not any(data.get(f) for f in PHONE_FIELDS):
             s["skipped"] += 1

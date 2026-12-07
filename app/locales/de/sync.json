@@ -156,5 +156,8 @@
   "active": "aktiv",
   "stopped": "gestoppt",
   "too many errors (disabled by SuperOffice)": "zu viele Fehler (von SuperOffice deaktiviert)",
-  "The limit can be changed under Configuration → Sync → Deletion (100 = no limit).": "Die Grenze lässt sich unter Konfiguration → Synchronisation → Löschen ändern (100 = keine Grenze)."
+  "The limit can be changed under Configuration → Sync → Deletion (100 = no limit).": "Die Grenze lässt sich unter Konfiguration → Synchronisation → Löschen ändern (100 = keine Grenze).",
+  "SuperOffice ignores the change filter for this source ({stale} of {total} returned records were last modified before {day}). The sync is still correct; from now on every run loads all records directly. Changing the modification-date columns makes the app try the filter again.": "SuperOffice ignoriert den Änderungsfilter bei dieser Quelle ({stale} von {total} gelieferten Datensätzen wurden zuletzt vor dem {day} geändert). Der Abgleich ist trotzdem korrekt; ab jetzt lädt jeder Lauf direkt alle Datensätze. Nach einer Änderung der Änderungsdatum-Spalten versucht die App den Filter erneut.",
+  "SuperOffice ignores the change filter for this source": "SuperOffice ignoriert den Änderungsfilter bei dieser Quelle",
+  "{key}: neither name nor company – skipped (empty in the source: {columns})": "{key}: weder Name noch Firma – übersprungen (leer in der Quelle: {columns})"
 }

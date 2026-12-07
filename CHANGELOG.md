@@ -3,6 +3,13 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.7.4 – 2026-12-07
+- Ignoriert SuperOffice den Änderungsfilter komplett (alle Mitglieder kommen zurück), merkt sich die App das für
+  diese Abfrage: einmal eine Warnung, danach direkter Vollabruf ohne zusätzlichen Schlüssel-Abruf und ohne
+  wiederkehrende Warnung. Nach einer Änderung der Abfrage wird der Filter erneut versucht.
+- Warnung „weder Name noch Firma – übersprungen“ nennt die Quellspalten, die leer waren (z. B.
+  `firstName, lastName, personContact/name`) – hilft beim Finden falscher Spaltennamen oder leerer Datensätze.
+
 ## 1.7.3 – 2026-12-07
 - Löschschutz (*Kontakte löschen* und *max. Anteil gelöschter Kontakte*) steht jetzt in einem eigenen Abschnitt
   *Löschen* und ist auch beim Ziel *Importdatei* einstellbar – bisher war er dort ausgeblendet, galt aber für den

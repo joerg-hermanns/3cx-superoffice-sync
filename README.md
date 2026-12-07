@@ -185,6 +185,9 @@ Mit **„SuperOffice testen“** sehen Sie die tatsächlich gelieferten Spalten 
   Mitglieder ohne Änderungsdatum auftauchen (z. B. zu einer statischen Selektion hinzugefügt), wenn SuperOffice den
   Filter ablehnt, und spätestens alle *n* Stunden (Standard 24) zur Sicherheit. Auf der Statusseite gibt es
   zusätzlich den Knopf **„Vollabgleich“**.
+- **Ignoriert SuperOffice den Filter komplett** (alle Mitglieder kommen zurück, auch unveränderte), merkt sich die
+  App das: Es gibt einmal eine Warnung, danach lädt jeder Lauf direkt alles (ohne den zusätzlichen Schlüssel-Abruf).
+  Nach einer Änderung der Abfrage, z. B. der Änderungsdatum-Spalten, wird der Filter erneut versucht.
 
 ### Webhook statt Abfrage nach Zeitplan
 
