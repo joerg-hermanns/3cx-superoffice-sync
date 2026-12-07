@@ -27,7 +27,7 @@ from . import access as acc
 from . import db, i18n, logsetup
 from .i18n import t
 from .proxy import TrustedProxyMiddleware
-from .config import SECRET_FIELDS, load_config, preset, save_config
+from .config import SECRET_FIELDS, active_mapping, load_config, preset, save_config
 from .crypto import verify_password
 from .scheduler import scheduler
 from . import __version__
@@ -425,12 +425,12 @@ async def config_save(request: Request):
         elif value:
             cfg[section][key] = value
 
-    fields = form.getlist("map_field")
-    tmpls = form.getlist("map_template")
-    cfg["mapping"] = [
-        {"field": str(a).strip(), "template": str(b).strip()}
-        for a, b in zip(fields, tmpls) if str(a).strip() and str(b).strip()
-    ]
+    def mapping_from(prefix: str) -> list[dict[str, str]]:
+        return [{"field": str(a).strip(), "template": str(b).strip()}
+                for a, b in zip(form.getlist(f"{prefix}_field"), form.getlist(f"{prefix}_template"))
+                if str(a).strip() and str(b).strip()]
+    cfg["mapping"] = mapping_from("map")  # SuperOffice
+    cfg["file"]["mapping"] = mapping_from("file_map")  # Importdatei
 
     errors = []
     if so["environment"] not in ("online", "sod", "stage"):
@@ -443,8 +443,8 @@ async def config_save(request: Request):
         errors.append(t("The selection ID must be a number"))
     if so["source_mode"] != "file" and not so["key_column"]:
         errors.append(t("The key column must not be empty"))
-    if not cfg["mapping"]:
-        errors.append(t("At least one field mapping is required"))
+    if not active_mapping(cfg):
+        errors.append(t("At least one field mapping is required for the selected data source"))
     if tcx_cfg["base_url"] and not tcx_cfg["base_url"].startswith(("http://", "https://")):
         errors.append(t("The 3CX URL must start with https://"))
     if wh["public_url"] and not wh["public_url"].startswith("https://"):
@@ -501,7 +501,7 @@ async def test_superoffice(request: Request):
         lowered = {c.lower() for c in columns} | {c.lower().replace("_", "/") for c in columns} \
             | {c.lower().replace(".", "/") for c in columns}
         missing = [c for c in cfg["superoffice"].get("columns", []) if c.strip().lower() not in lowered]
-    preview = [build_contact(r, cfg["mapping"], cfg["sync"]["normalize_numbers"], cfg["sync"]["normalize_emails"])
+    preview = [build_contact(r, active_mapping(cfg), cfg["sync"]["normalize_numbers"], cfg["sync"]["normalize_emails"])
                for r in rows]
     return {"ok": True, "source": desc, "count": len(rows), "missing": missing,
             "columns": columns, "rows": rows, "preview": preview}
@@ -651,9 +651,10 @@ async def import_page(request: Request):
         except Exception as exc:  # noqa: BLE001
             error = str(exc)
     sample = rows[:10]
-    preview = [build_contact(r, cfg["mapping"], cfg["sync"]["normalize_numbers"], cfg["sync"]["normalize_emails"])
+    file_mapping = cfg["file"].get("mapping") or []
+    preview = [build_contact(r, file_mapping, cfg["sync"]["normalize_numbers"], cfg["sync"]["normalize_emails"])
                for r in sample]
-    preview_fields = [m["field"] for m in cfg["mapping"]]
+    preview_fields = [m["field"] for m in file_mapping]
     return render(
         request, "import.html", cfg=cfg, has_file=bool(path), headers=headers, total=len(rows),
         sample=sample, preview=preview, preview_fields=preview_fields, error=error,
@@ -689,7 +690,7 @@ async def import_upload(request: Request):
     if form.get("suggest_mapping") == "on":
         mapping = suggest_mapping(headers)
         if mapping:
-            cfg["mapping"] = mapping
+            cfg["file"]["mapping"] = mapping
             cfg["file"]["key_column"] = guess_key(headers)
             notes.append(t("Field mapping suggested ({n} fields) – please check the preview.", n=len(mapping)))
         else:

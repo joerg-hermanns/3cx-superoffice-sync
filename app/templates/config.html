@@ -264,19 +264,27 @@
     <h2>{{ _("Field mapping (contact field ← source columns)") }}</h2>
     <p class="muted small">{{ _("Placeholders in curly braces, e.g. <code>{firstName} {lastName}</code> or <code>{personContact/name}</code>; for file import, the column header, e.g. <code>{Vorname}</code>. Empty results clear the field in the target.")|safe }}</p>
     <p class="muted small">{{ _("The fields <code>BusinessStreet</code>, <code>BusinessStreet2</code>, <code>BusinessPostalCode</code>, <code>BusinessCity</code>, <code>BusinessState</code> and <code>BusinessCountry</code> (business address) are sent to Exchange only – 3CX has no address fields. Company address in the SuperOffice selection: <code>{postAddress/line1}</code>, <code>{postAddress/line2}</code>, <code>{postAddress/zip}</code>, <code>{postAddress/city}</code>, <code>{postAddress/state}</code>, <code>{country}</code> (street address: <code>streetAddress/…</code>; in the “Person” archive each prefixed with <code>personContact/</code>). The columns must also be listed under <i>Data source → Columns</i>.")|safe }}</p>
+    <p class="muted small">{{ _("SuperOffice and the import file have separate mappings, so both can be kept. The mapping of the data source selected under <i>Data source</i> is used.")|safe }}</p>
+    {% macro maptable(title, prefix, rows, srcs) %}
+    <h3>{{ title }}
+      <span class="badge success" data-src="{{ srcs }}">{{ _("active") }}</span></h3>
     <table class="mapping">
       <thead><tr><th>{{ _("Field") }}</th><th>{{ _("Template") }}</th><th></th></tr></thead>
-      <tbody id="maprows">
-        {% for m in cfg.mapping %}
+      <tbody id="{{ prefix }}rows">
+        {% for m in rows %}
         <tr>
-          <td><input type="text" name="map_field" value="{{ m.field }}" list="tcxfields"></td>
-          <td><input type="text" name="map_template" value="{{ m.template }}" spellcheck="false"></td>
+          <td><input type="text" name="{{ prefix }}_field" value="{{ m.field }}" list="tcxfields"></td>
+          <td><input type="text" name="{{ prefix }}_template" value="{{ m.template }}" spellcheck="false"></td>
           <td><button type="button" class="link danger" onclick="this.closest('tr').remove()">{{ _("remove") }}</button></td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
-    <button type="button" id="addmap">+ {{ _("Add mapping") }}</button>
+    <button type="button" data-addmap="{{ prefix }}">+ {{ _("Add mapping") }}</button>
+    {% endmacro %}
+    {{ maptable(_("SuperOffice (selection / archive)"), "map", cfg.mapping, "selection archive") }}
+    {{ maptable(_("Import file (Excel/CSV)"), "file_map", cfg.file.mapping, "file") }}
+    {% if not cfg.file.mapping %}<p class="muted small">{{ _("Still empty – when uploading a file, the mapping can be suggested automatically from the column headers.") }}</p>{% endif %}
     <datalist id="tcxfields">{% for f in fields %}<option value="{{ f }}">{% endfor %}</datalist>
   </section>
 

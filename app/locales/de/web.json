@@ -27,7 +27,6 @@
   "Invalid data source": "Ungültige Datenquelle",
   "The selection ID must be a number": "Die Selektions-ID muss eine Zahl sein",
   "The key column must not be empty": "Die Schlüsselspalte darf nicht leer sein",
-  "At least one field mapping is required": "Mindestens eine Feldzuordnung ist erforderlich",
   "The 3CX URL must start with https://": "Die 3CX-URL muss mit https:// beginnen",
   "The public URL for webhooks must start with https://": "Die öffentliche URL für Webhooks muss mit https:// beginnen",
   "Invalid column name in the last-modified columns": "Ungültiger Spaltenname bei den Änderungsdatum-Spalten",
@@ -86,5 +85,6 @@
   "Company name truncated to {n} characters": "Firmenname auf {n} Zeichen gekürzt",
   "TRUSTED_PROXIES: “%s” is neither an IP address nor a network – ignored": "TRUSTED_PROXIES: „%s“ ist keine IP-Adresse und kein Netz – ignoriert",
   "Secret cannot be decrypted (SECRET_KEY changed?)": "Secret kann nicht entschlüsselt werden (SECRET_KEY geändert?)",
-  "3CX-SuperOffice-Sync {version} starting": "3CX-SuperOffice-Sync {version} startet"
+  "3CX-SuperOffice-Sync {version} starting": "3CX-SuperOffice-Sync {version} startet",
+  "At least one field mapping is required for the selected data source": "Für die gewählte Datenquelle ist mindestens eine Feldzuordnung nötig"
 }

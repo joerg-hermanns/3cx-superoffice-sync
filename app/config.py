@@ -6,6 +6,7 @@ import copy
 import json
 import logging
 import os
+import re
 import threading
 from typing import Any
 
@@ -102,6 +103,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "filename": "",
         "uploaded_at": "",
         "rows": 0,
+        # eigene Feldzuordnung für die Importdatei (Spaltenüberschriften der Datei statt SuperOffice-Spalten)
+        "mapping": [],
     },
     "webhook": {
         "enabled": False,
@@ -128,7 +131,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "max_mb": 30,  # maximale Größe je Logdatei (data/logs/app.log)
         "files": 5,  # Anzahl Dateien insgesamt (aktuelle + ältere)
     },
-    "mapping": DEFAULT_MAPPING,
+    "mapping": DEFAULT_MAPPING,  # Feldzuordnung für SuperOffice (Selektion/Archiv)
 }
 
 SECRET_FIELDS: list[tuple[str, str]] = [
@@ -159,6 +162,38 @@ def _merge(defaults: dict, data: dict) -> dict:
     return out
 
 
+def active_mapping(cfg: dict[str, Any]) -> list[dict[str, str]]:
+    """Feldzuordnung der eingestellten Datenquelle: Importdatei oder SuperOffice."""
+    if cfg.get("superoffice", {}).get("source_mode") == "file":
+        return cfg.get("file", {}).get("mapping") or []
+    return cfg.get("mapping") or []
+
+
+def _template_columns(mapping: list[dict[str, str]]) -> set[str]:
+    return {c.strip().lower() for m in mapping for c in re.findall(r"\{([^{}]+)\}", m.get("template", ""))}
+
+
+def _split_mapping(raw: dict[str, Any], cfg: dict[str, Any]) -> None:
+    """Bis 1.7.4 gab es nur eine Feldzuordnung für alle Quellen. Sie wird der Quelle zugeordnet, zu deren
+    Spalten sie passt; die andere Quelle bekommt den Standard (SuperOffice) bzw. bleibt leer (Datei,
+    wird beim nächsten Hochladen vorgeschlagen)."""
+    if "mapping" in (raw.get("file") or {}) or "mapping" not in raw:
+        return
+    old = raw["mapping"] or []
+    used = _template_columns(old)
+    so_cols = {c.strip().lower() for c in cfg["superoffice"].get("columns", [])}
+    fits_so = bool(used) and len(used & so_cols) * 2 >= len(used)
+    mode = cfg["superoffice"].get("source_mode")
+    if fits_so:
+        cfg["mapping"] = copy.deepcopy(old)
+        cfg["file"]["mapping"] = copy.deepcopy(old) if mode == "file" else []
+    else:
+        cfg["file"]["mapping"] = copy.deepcopy(old)
+        cfg["mapping"] = preset(mode if mode in PRESETS else "selection")["mapping"]
+    log.info("Feldzuordnung aufgeteilt (SuperOffice / Importdatei); bisherige Zuordnung gehört zu: %s",
+             "SuperOffice" if fits_so else "Importdatei")
+
+
 def load_config() -> dict[str, Any]:
     with _lock:
         path = _path()
@@ -166,6 +201,7 @@ def load_config() -> dict[str, Any]:
         if path.exists():
             raw = json.loads(path.read_text(encoding="utf-8"))
         cfg = _merge(DEFAULT_CONFIG, raw)
+        _split_mapping(raw, cfg)
         warnings = []
         for section, key in SECRET_FIELDS:
             try:

@@ -166,6 +166,9 @@ den Rechten des Benutzers, der sich bei „Mit SuperOffice verbinden“ anmeldet
 
 Die abzurufenden Spalten und die Feldzuordnung sind frei konfigurierbar. In der Zuordnung werden
 Platzhalter verwendet, z. B. `{firstName} {lastName}` oder `{personContact/name}`.
+SuperOffice und die Importdatei haben **getrennte Feldzuordnungen** (Spaltennamen der Selektion bzw.
+Spaltenüberschriften der Datei); verwendet wird die der gewählten Datenquelle. So bleiben beim Wechsel der Quelle
+beide erhalten.
 Mit **„SuperOffice testen“** sehen Sie die tatsächlich gelieferten Spalten und eine Vorschau der 3CX-Kontakte.
 
 ### Abruf nach den Empfehlungen von SuperOffice
@@ -220,7 +223,8 @@ Wenn (noch) keine registrierte SuperOffice-Anwendung vorhanden ist:
 1. In SuperOffice die Selektion öffnen, die gewünschten Spalten einblenden (Vorname, Nachname, Firma, Telefon,
    Mobil, E-Mail …, möglichst auch die **Personen-ID**) und die Liste nach Excel exportieren.
 2. Im Webinterface unter **Datei-Import** die `.xlsx`- oder `.csv`-Datei hochladen. Beim ersten Mal
-   „Feldzuordnung automatisch vorschlagen“ anhaken und die Vorschau prüfen.
+   „Feldzuordnung automatisch vorschlagen“ anhaken und die Vorschau prüfen. Der Vorschlag landet in der
+   Feldzuordnung der Importdatei, die SuperOffice-Zuordnung bleibt unverändert.
 3. Synchronisieren (Haken „sofort synchronisieren“ oder auf der Statusseite).
 
 Für Aktualisierungen einfach einen neuen Export hochladen – Änderungen werden übernommen, nicht mehr enthaltene

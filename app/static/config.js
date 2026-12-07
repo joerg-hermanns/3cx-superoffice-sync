@@ -71,19 +71,20 @@
   applySplit();
 
   // Zuordnungszeile hinzufügen
-  function addMapRow(field = "", template = "") {
+  function addMapRow(field = "", template = "", prefix = "map") {
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td><input type="text" name="map_field" list="tcxfields"></td>
-      <td><input type="text" name="map_template" spellcheck="false"></td>
+      <td><input type="text" name="${prefix}_field" list="tcxfields"></td>
+      <td><input type="text" name="${prefix}_template" spellcheck="false"></td>
       <td><button type="button" class="link danger">${window.tr("remove")}</button></td>`;
     const [f, t] = tr.querySelectorAll("input");
     f.value = field; t.value = template;
     tr.querySelector("button").addEventListener("click", () => tr.remove());
-    document.getElementById("maprows").appendChild(tr);
+    document.getElementById(prefix + "rows").appendChild(tr);
     return tr;
   }
-  document.getElementById("addmap").addEventListener("click", () => addMapRow().querySelector("input").focus());
+  document.querySelectorAll("[data-addmap]").forEach(btn => btn.addEventListener("click",
+    () => addMapRow("", "", btn.dataset.addmap).querySelector("input").focus()));
 
   // Standardwerte für die gewählte SuperOffice-Quelle einsetzen
   document.getElementById("apply_preset").addEventListener("click", () => {

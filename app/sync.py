@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from . import db
-from .config import update_secret
+from .config import active_mapping, update_secret
 from .i18n import t
 from .exchange import ExchangeClient, ExchangeError, graph_hash, to_graph, with_marker
 from .export3cx import PART_SIZE, write_export
@@ -354,7 +354,7 @@ async def run_sync(cfg: dict[str, Any], log: RunLogger, dry_run: bool = False,
     """Führt eine Synchronisation aus. Liefert (status, meldung)."""
     s = log.stats
     sync_cfg = cfg["sync"]
-    mapping = [m for m in cfg.get("mapping", []) if (m.get("field") or "").strip()]
+    mapping = [m for m in active_mapping(cfg) if (m.get("field") or "").strip()]
     if not mapping:
         raise ValueError(t("No field mapping configured"))
     prefix = t("[Dry run] ") if dry_run else ""

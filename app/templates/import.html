@@ -13,7 +13,7 @@
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="file" name="file" accept=".xlsx,.csv,.txt" required>
     <label class="check"><input type="checkbox" name="use_as_source" checked> {{ _("Use file as data source") }}</label>
-    <label class="check"><input type="checkbox" name="suggest_mapping" {% if not has_file %}checked{% endif %}>
+    <label class="check"><input type="checkbox" name="suggest_mapping" {% if not has_file or not cfg.file.mapping %}checked{% endif %}>
       {{ _("Suggest field mapping automatically from the column headers (overwrites the current mapping)") }}</label>
     <label class="check"><input type="checkbox" name="sync_now"> {{ _("Sync immediately after uploading") }}</label>
     <div><button type="submit" class="primary">{{ _("Upload") }}</button></div>

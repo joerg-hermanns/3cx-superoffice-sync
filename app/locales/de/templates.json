@@ -248,5 +248,9 @@
   "Delete contacts in 3CX (API) and Exchange when they are no longer in the source": "Kontakte in 3CX (API) und Exchange löschen, wenn sie nicht mehr in der Quelle sind",
   "If the limit is exceeded (e.g. because the source is accidentally empty), nothing is deleted. 100 = no limit.": "Wird die Grenze überschritten (z. B. weil die Quelle versehentlich leer ist), wird nicht gelöscht. 100 = keine Grenze.",
   "For a one-off cleanup – e.g. after switching to another source system, when many old contacts have to go – temporarily raise the limit to 100, run a sync, then set it back.": "Für eine einmalige Bereinigung – z. B. nach dem Wechsel auf ein anderes Quellsystem, wenn viele alte Kontakte wegfallen – die Grenze vorübergehend auf 100 setzen, synchronisieren und danach wieder zurückstellen.",
-  "The import file for 3CX always contains the complete current list; the safeguard does not apply to it.": "Die Importdatei für 3CX enthält immer die vollständige aktuelle Liste; für sie gilt der Löschschutz nicht."
+  "The import file for 3CX always contains the complete current list; the safeguard does not apply to it.": "Die Importdatei für 3CX enthält immer die vollständige aktuelle Liste; für sie gilt der Löschschutz nicht.",
+  "SuperOffice and the import file have separate mappings, so both can be kept. The mapping of the data source selected under <i>Data source</i> is used.": "SuperOffice und die Importdatei haben getrennte Zuordnungen, damit beide erhalten bleiben. Verwendet wird die Zuordnung der unter <i>Datenquelle</i> gewählten Quelle.",
+  "SuperOffice (selection / archive)": "SuperOffice (Selektion / Archiv)",
+  "Import file (Excel/CSV)": "Importdatei (Excel/CSV)",
+  "Still empty – when uploading a file, the mapping can be suggested automatically from the column headers.": "Noch leer – beim Hochladen einer Datei kann die Zuordnung automatisch aus den Spaltenüberschriften vorgeschlagen werden."
 }

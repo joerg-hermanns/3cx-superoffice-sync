@@ -3,6 +3,14 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.8.0 – 2026-12-07
+- **Getrennte Feldzuordnung für SuperOffice und Importdatei**: Unter *Feldzuordnung* gibt es zwei Tabellen,
+  verwendet wird die der gewählten Datenquelle (Hinweis „aktiv“). Ein Wechsel der Quelle überschreibt die andere
+  Zuordnung nicht mehr; der automatische Vorschlag beim Hochladen füllt nur die Datei-Zuordnung.
+- Umstellung bestehender Konfigurationen beim Laden: Die bisherige gemeinsame Zuordnung wird der Quelle zugeordnet,
+  zu deren Spalten sie passt. Passt sie nicht zu den SuperOffice-Spalten (z. B. noch `{Vorname}` aus der
+  Excel-Datei), bekommt SuperOffice die Standard-Zuordnung der Selektion/des Archivs – bitte einmal prüfen und speichern.
+
 ## 1.7.4 – 2026-12-07
 - Ignoriert SuperOffice den Änderungsfilter komplett (alle Mitglieder kommen zurück), merkt sich die App das für
   diese Abfrage: einmal eine Warnung, danach direkter Vollabruf ohne zusätzlichen Schlüssel-Abruf und ohne
