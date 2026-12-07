@@ -493,6 +493,7 @@ async def _sync_threecx(cfg: dict[str, Any], log: RunLogger, contacts: dict[str,
                 message = t("Deletion skipped: {n} of {total} contacts ({pct:.0f} %) would be deleted, limit {limit} %",
                             n=len(removed), total=len(mapped), pct=pct, limit=limit)
                 log.warn(message)
+                log.info(t("The limit can be changed under Configuration → Sync → Deletion (100 = no limit)."))
             else:
                 for key in removed:
                     tcx_id = mapped[key]["tcx_id"]
@@ -589,6 +590,7 @@ async def sync_exchange(cfg: dict[str, Any], log: RunLogger, contacts: dict[str,
                     message = t("Exchange: deletion skipped – {n} of {total} contacts ({pct:.0f} %) would be deleted, limit {limit} %",
                                 n=len(removed), total=len(managed), pct=pct, limit=limit)
                     log.warn(message)
+                    log.info(t("The limit can be changed under Configuration → Sync → Deletion (100 = no limit)."))
                     removed = []
             for item, dup in [(r, False) for r in removed] + [(d, True) for d in dupes]:
                 name = item['displayName'] or item['key']

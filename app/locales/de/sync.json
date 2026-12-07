@@ -155,5 +155,6 @@
   "unknown": "unbekannt",
   "active": "aktiv",
   "stopped": "gestoppt",
-  "too many errors (disabled by SuperOffice)": "zu viele Fehler (von SuperOffice deaktiviert)"
+  "too many errors (disabled by SuperOffice)": "zu viele Fehler (von SuperOffice deaktiviert)",
+  "The limit can be changed under Configuration → Sync → Deletion (100 = no limit).": "Die Grenze lässt sich unter Konfiguration → Synchronisation → Löschen ändern (100 = keine Grenze)."
 }

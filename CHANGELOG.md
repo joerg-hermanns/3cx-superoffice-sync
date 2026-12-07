@@ -3,6 +3,12 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.7.3 – 2026-12-07
+- Löschschutz (*Kontakte löschen* und *max. Anteil gelöschter Kontakte*) steht jetzt in einem eigenen Abschnitt
+  *Löschen* und ist auch beim Ziel *Importdatei* einstellbar – bisher war er dort ausgeblendet, galt aber für den
+  Exchange-Abgleich. 100 % = keine Grenze, z. B. für eine einmalige Bereinigung nach einem Wechsel des Quellsystems.
+- Wird das Löschen wegen der Grenze übersprungen, nennt das Lauf-Protokoll, wo sie sich ändern lässt.
+
 ## 1.7.2 – 2026-12-05
 - `docker-compose.yml`: `pull_policy: build` – `docker compose up` baut das Image immer lokal und versucht nicht
   mehr, `3cx-superoffice-sync:latest` aus dem Docker Hub zu laden („pull access denied … may require 'docker login'“

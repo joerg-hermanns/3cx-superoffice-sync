@@ -66,15 +66,23 @@
         <input type="number" name="sync_csv_part_size" id="csv_part_size" min="10" max="100000" value="{{ cfg.sync.csv_part_size }}">
         <small>{{ _("The complete file is always created; partial files only if there are more contacts than this limit.") }}</small>
       </label>
-      <label class="check" data-target="api"><input type="checkbox" name="sync_delete_removed" {% if cfg.sync.delete_removed %}checked{% endif %}>
-        {{ _("Delete contacts in 3CX when they are no longer in the list") }}</label>
-      <label data-target="api">{{ _("Deletion safeguard: max. share of deleted contacts per run (%)") }}
-        <input type="number" name="sync_max_delete_percent" min="0" max="100" value="{{ cfg.sync.max_delete_percent }}">
-        <small>{{ _("If the limit is exceeded (e.g. because the list is accidentally empty), nothing is deleted.") }}</small>
-      </label>
     </div>
     <p class="muted small" data-target="api">{{ _("Only contacts created by this app are changed or deleted. Manually maintained 3CX contacts remain untouched.") }}</p>
     <p class="muted small" data-target="csv">{{ _("The import file is recreated on every run (automatic or manual); download it on the status page.") }}</p>
+  </section>
+
+  <section class="card" id="loeschen" data-tab="sync">
+    <h2>{{ _("Deletion") }}</h2>
+    <div class="grid">
+      <label class="check"><input type="checkbox" name="sync_delete_removed" {% if cfg.sync.delete_removed %}checked{% endif %}>
+        {{ _("Delete contacts in 3CX (API) and Exchange when they are no longer in the source") }}</label>
+      <label>{{ _("Deletion safeguard: max. share of deleted contacts per run (%)") }}
+        <input type="number" name="sync_max_delete_percent" min="0" max="100" value="{{ cfg.sync.max_delete_percent }}">
+        <small>{{ _("If the limit is exceeded (e.g. because the source is accidentally empty), nothing is deleted. 100 = no limit.") }}</small>
+      </label>
+    </div>
+    <p class="muted small">{{ _("For a one-off cleanup – e.g. after switching to another source system, when many old contacts have to go – temporarily raise the limit to 100, run a sync, then set it back.") }}
+      {{ _("The import file for 3CX always contains the complete current list; the safeguard does not apply to it.") }}</p>
   </section>
 
   <section class="card" data-tab="sync" data-target="api">

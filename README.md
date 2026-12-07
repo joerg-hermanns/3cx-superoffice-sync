@@ -6,7 +6,7 @@ Synchronisiert eine SuperOffice-Selektion (oder eine Archiv-Abfrage) regelmäßi
 - Läuft als Docker-Container (Ubuntu + Docker Compose)
 - Einweg-Sync SuperOffice → 3CX: anlegen, ändern, löschen
 - Nur Kontakte, die die App selbst angelegt hat, werden geändert/gelöscht; manuell gepflegte 3CX-Kontakte bleiben unberührt
-- Löschschutz: Würde ein Lauf mehr als X % der Kontakte löschen (z. B. weil die Selektion versehentlich leer ist), wird nicht gelöscht
+- Löschschutz: Würde ein Lauf mehr als X % der Kontakte löschen (z. B. weil die Selektion versehentlich leer ist), wird nicht gelöscht. Einstellbar unter *Konfiguration → Synchronisation → Löschen* (3CX-API und Exchange); 100 % = keine Grenze, z. B. für eine einmalige Bereinigung nach einem Wechsel des Quellsystems
 - Rufnummern werden immer bereinigt: ungültige Zeichen (Buchstaben, `Tel.:`, `privat` …) entfallen,
   `0049 211 …` → `+49 211 …`, `(0)` nach der Landesvorwahl entfällt, bei mehreren Nummern in einem Feld
   (getrennt durch `;` `,` `|` oder „oder“) zählt die erste. Optional zusätzlich kompakt nur Ziffern

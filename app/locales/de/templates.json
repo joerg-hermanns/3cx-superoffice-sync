@@ -59,9 +59,7 @@
   "Also create partial files (large files can make the 3CX import hang)": "Zusätzlich Teildateien erzeugen (große Dateien können den 3CX-Import hängen lassen)",
   "Entries per partial file": "Einträge pro Teildatei",
   "The complete file is always created; partial files only if there are more contacts than this limit.": "Die Gesamtdatei wird immer erzeugt; Teildateien nur, wenn es mehr Kontakte als dieses Limit gibt.",
-  "Delete contacts in 3CX when they are no longer in the list": "Kontakte in 3CX löschen, wenn sie nicht mehr in der Liste sind",
   "Deletion safeguard: max. share of deleted contacts per run (%)": "Löschschutz: max. Anteil gelöschter Kontakte pro Lauf (%)",
-  "If the limit is exceeded (e.g. because the list is accidentally empty), nothing is deleted.": "Wird die Grenze überschritten (z. B. weil die Liste versehentlich leer ist), wird nicht gelöscht.",
   "Only contacts created by this app are changed or deleted. Manually maintained 3CX contacts remain untouched.": "Nur Kontakte, die diese App selbst angelegt hat, werden geändert oder gelöscht. Manuell gepflegte 3CX-Kontakte bleiben unberührt.",
   "The import file is recreated on every run (automatic or manual); download it on the status page.": "Bei jedem Lauf (automatisch oder manuell) wird die Importdatei neu erzeugt; herunterladen auf der Statusseite.",
   "3CX access (V20 Configuration API)": "3CX-Zugang (V20 Configuration API)",
@@ -245,5 +243,10 @@
   "(empty)": "(leer)",
   "Data cleanup": "Bereinigung der Daten",
   "Status": "Status",
-  "Start": "Start"
+  "Start": "Start",
+  "Deletion": "Löschen",
+  "Delete contacts in 3CX (API) and Exchange when they are no longer in the source": "Kontakte in 3CX (API) und Exchange löschen, wenn sie nicht mehr in der Quelle sind",
+  "If the limit is exceeded (e.g. because the source is accidentally empty), nothing is deleted. 100 = no limit.": "Wird die Grenze überschritten (z. B. weil die Quelle versehentlich leer ist), wird nicht gelöscht. 100 = keine Grenze.",
+  "For a one-off cleanup – e.g. after switching to another source system, when many old contacts have to go – temporarily raise the limit to 100, run a sync, then set it back.": "Für eine einmalige Bereinigung – z. B. nach dem Wechsel auf ein anderes Quellsystem, wenn viele alte Kontakte wegfallen – die Grenze vorübergehend auf 100 setzen, synchronisieren und danach wieder zurückstellen.",
+  "The import file for 3CX always contains the complete current list; the safeguard does not apply to it.": "Die Importdatei für 3CX enthält immer die vollständige aktuelle Liste; für sie gilt der Löschschutz nicht."
 }
