@@ -173,7 +173,7 @@ Die abzurufenden Spalten und die Feldzuordnung sind frei konfigurierbar. In der 
 Platzhalter verwendet, z. B. `{firstName} {lastName}` oder `{personContact/name}`.
 SuperOffice und die Importdatei haben **getrennte Feldzuordnungen** (Spaltennamen der Selektion bzw.
 Spaltenüberschriften der Datei); verwendet wird die der gewählten Datenquelle. So bleiben beim Wechsel der Quelle
-beide erhalten.
+beide erhalten. Die Zuordnung steht jeweils im Reiter der Quelle: *SuperOffice-Daten* bzw. *Datei-Import-Daten*.
 Mit **„SuperOffice testen“** sehen Sie die tatsächlich gelieferten Spalten und eine Vorschau der 3CX-Kontakte.
 
 ### Abruf nach den Empfehlungen von SuperOffice
@@ -306,7 +306,7 @@ Zusätzlich zu 3CX kann die App dieselben Kontakte in einen Kontaktordner einer 
   | `BusinessState`, `BusinessCountry` | Bundesland, Land/Region geschäftlich |
 
 - **Adressfelder** (`Business…` oben) gibt es nur in Exchange; 3CX kennt keine Adressen, sie gehen weder in die
-  Importdatei noch an die 3CX-API. Sie werden wie die übrigen Felder unter *Feldzuordnung* belegt. Spalten für die
+  Importdatei noch an die 3CX-API. Sie werden wie die übrigen Felder in der Feldzuordnung (Reiter *SuperOffice-Daten* bzw. *Datei-Import-Daten*) belegt. Spalten für die
   **Firmenadresse** (laut [SuperOffice-Doku](https://docs.superoffice.com/en/api/archive-providers/reference/contactpersonstaticselectionv2)):
 
   | Feld | Personen-Selektion | Archiv „Person“ |

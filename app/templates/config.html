@@ -16,6 +16,22 @@
   {% endif %}
 {% endmacro %}
 
+{% macro maptable(prefix, rows) %}
+    <table class="mapping">
+      <thead><tr><th>{{ _("Field") }}</th><th>{{ _("Template") }}</th><th></th></tr></thead>
+      <tbody id="{{ prefix }}rows">
+        {% for m in rows %}
+        <tr>
+          <td><input type="text" name="{{ prefix }}_field" value="{{ m.field }}" list="tcxfields"></td>
+          <td><input type="text" name="{{ prefix }}_template" value="{{ m.template }}" spellcheck="false"></td>
+          <td><button type="button" class="link danger" onclick="this.closest('tr').remove()">{{ _("remove") }}</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <button type="button" data-addmap="{{ prefix }}">+ {{ _("Add mapping") }}</button>
+{% endmacro %}
+
 {% block content %}
 {% for w in cfg._warnings or [] %}
 <div class="flash flash-err">{{ _("{w} – please re-enter the secret.", w=w) }}</div>
@@ -23,7 +39,7 @@
 
 <div data-tabs>
 <nav class="tabs" aria-label="{{ _("Configuration sections") }}">
-  <a href="#sync">{{ _("Sync") }}</a><a href="#quelle">{{ _("SuperOffice data") }}</a><a href="#dateiimport">{{ _("File import data") }}</a><a href="#superoffice">{{ _("SuperOffice sign-in") }}</a><a href="#zuordnung">{{ _("Field mapping") }}</a><a href="#exchange">Exchange</a><a href="#protokoll">{{ _("Log") }}</a>
+  <a href="#sync">{{ _("Sync") }}</a><a href="#quelle">{{ _("SuperOffice data") }}</a><a href="#dateiimport">{{ _("File import data") }}</a><a href="#superoffice">{{ _("SuperOffice sign-in") }}</a><a href="#exchange">Exchange</a><a href="#protokoll">{{ _("Log") }}</a>
 </nav>
 
 <section class="card" data-tab="dateiimport">
@@ -65,7 +81,7 @@
       </tbody>
     </table>
   </div>
-  <p class="small"><a href="#feldzuordnung">{{ _("Edit field mapping") }} →</a></p>
+  <p class="small"><a href="#feldzuordnung-datei">{{ _("Edit field mapping") }} ↓</a></p>
   <h3>{{ _("Raw data") }}</h3>
   <div class="table-wrap">
     <table>
@@ -88,7 +104,6 @@
     <input type="text" name="file_key_column" form="cfgform" value="{{ cfg.file.key_column }}" placeholder="{{ _("e.g. Person ID") }}">
     <small>{{ _("Empty = contacts are matched by first name/last name/company/email. With an ID column, contacts are kept even when names change.") }}</small>
   </label>
-  <p class="small"><a href="#feldzuordnung">{{ _("Field mapping for the import file") }} →</a></p>
 </section>
 
 <form method="post" action="/config" id="cfgform" autocomplete="off">
@@ -226,6 +241,14 @@
     </div>
   </section>
 
+  <section class="card" data-tab="quelle" id="feldzuordnung-superoffice">
+    <h2>{{ _("Field mapping (contact field ← SuperOffice columns)") }}</h2>
+    <p class="muted small">{{ _("Placeholders in curly braces with the SuperOffice column names, e.g. <code>{firstName} {lastName}</code> or <code>{name}</code>. Every column used here must also be listed under <i>Columns to fetch</i>. Empty results clear the field in the target.")|safe }}</p>
+    <p class="muted small">{{ _("The fields <code>BusinessStreet</code>, <code>BusinessStreet2</code>, <code>BusinessPostalCode</code>, <code>BusinessCity</code>, <code>BusinessState</code> and <code>BusinessCountry</code> (business address) are sent to Exchange only – 3CX has no address fields. Company address in the SuperOffice selection: <code>{postAddress/line1}</code>, <code>{postAddress/line2}</code>, <code>{postAddress/zip}</code>, <code>{postAddress/city}</code>, <code>{postAddress/state}</code>, <code>{country}</code> (street address: <code>streetAddress/…</code>; in the “Person” archive each prefixed with <code>personContact/</code>).")|safe }}</p>
+    {{ maptable("map", cfg.mapping) }}
+    <datalist id="tcxfields">{% for f in fields %}<option value="{{ f }}">{% endfor %}</datalist>
+  </section>
+
   <section class="card" data-tab="quelle">
     <h2>{{ _("Incremental fetch") }}</h2>
     <div class="grid">
@@ -321,7 +344,7 @@
     </div>
   </section>
 
-  <section class="card" data-tab="zuordnung">
+  <section class="card" data-tab="sync">
     <h2>{{ _("Data cleanup") }}</h2>
     <div class="grid">
       <label class="check"><input type="checkbox" name="sync_normalize_numbers" {% if cfg.sync.normalize_numbers %}checked{% endif %}>
@@ -334,33 +357,13 @@
     <p class="muted small">{{ _("Regardless of this, phone numbers are always cleaned up: invalid characters (letters, “Tel.:”, “privat” …) are removed, <code>0049 …</code> becomes <code>+49 …</code>, “(0)” after the country code is dropped, and if a field contains several numbers (separated by ; , | or “oder”), the first one is used. Skipped contacts are listed with the reason in the run log.")|safe }}</p>
   </section>
 
-  <section class="card" data-tab="zuordnung" id="feldzuordnung">
-    <h2>{{ _("Field mapping (contact field ← source columns)") }}</h2>
-    <p class="muted small">{{ _("Placeholders in curly braces, e.g. <code>{firstName} {lastName}</code> or <code>{personContact/name}</code>; for file import, the column header, e.g. <code>{Vorname}</code>. Empty results clear the field in the target.")|safe }}</p>
-    <p class="muted small">{{ _("The fields <code>BusinessStreet</code>, <code>BusinessStreet2</code>, <code>BusinessPostalCode</code>, <code>BusinessCity</code>, <code>BusinessState</code> and <code>BusinessCountry</code> (business address) are sent to Exchange only – 3CX has no address fields. Company address in the SuperOffice selection: <code>{postAddress/line1}</code>, <code>{postAddress/line2}</code>, <code>{postAddress/zip}</code>, <code>{postAddress/city}</code>, <code>{postAddress/state}</code>, <code>{country}</code> (street address: <code>streetAddress/…</code>; in the “Person” archive each prefixed with <code>personContact/</code>). The columns must also be listed under <i>Data source → Columns</i>.")|safe }}</p>
-    <p class="muted small">{{ _("SuperOffice and the import file have separate mappings, so both can be kept. The mapping of the data source selected under <i>Data source</i> is used.")|safe }}</p>
-    {% macro maptable(title, prefix, rows, srcs) %}
-    <h3>{{ title }}
-      <span class="badge success" data-src="{{ srcs }}">{{ _("active") }}</span></h3>
-    <table class="mapping">
-      <thead><tr><th>{{ _("Field") }}</th><th>{{ _("Template") }}</th><th></th></tr></thead>
-      <tbody id="{{ prefix }}rows">
-        {% for m in rows %}
-        <tr>
-          <td><input type="text" name="{{ prefix }}_field" value="{{ m.field }}" list="tcxfields"></td>
-          <td><input type="text" name="{{ prefix }}_template" value="{{ m.template }}" spellcheck="false"></td>
-          <td><button type="button" class="link danger" onclick="this.closest('tr').remove()">{{ _("remove") }}</button></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    <button type="button" data-addmap="{{ prefix }}">+ {{ _("Add mapping") }}</button>
-    {% endmacro %}
-    {{ maptable(_("SuperOffice (selection / archive)"), "map", cfg.mapping, "selection archive") }}
-    {{ maptable(_("Import file (Excel/CSV)"), "file_map", cfg.file.mapping, "file") }}
+  <section class="card" data-tab="dateiimport" id="feldzuordnung-datei">
+    <h2>{{ _("Field mapping (contact field ← columns of the file)") }}</h2>
+    <p class="muted small">{{ _("Placeholders in curly braces with the column headers of the file, e.g. <code>{Vorname} {Nachname}</code>. Empty results clear the field in the target. Address fields (<code>BusinessStreet</code> …) are sent to Exchange only.")|safe }}</p>
+    {{ maptable("file_map", cfg.file.mapping) }}
     {% if not cfg.file.mapping %}<p class="muted small">{{ _("Still empty – when uploading a file, the mapping can be suggested automatically from the column headers.") }}</p>{% endif %}
-    <datalist id="tcxfields">{% for f in fields %}<option value="{{ f }}">{% endfor %}</datalist>
   </section>
+
 
   <section class="card" id="exchange-mailbox" data-tab="exchange">
     <h2>{{ _("Sync with a shared mailbox (Exchange Online)") }}</h2>
@@ -411,7 +414,7 @@
     <p class="muted small">{{ _("The app writes to <code>data/logs/app.log</code> (older: <code>app.log.1</code> …) and also to <code>docker compose logs</code>. Changes take effect immediately after saving.")|safe }}</p>
   </section>
 
-  <div class="actions sticky" data-tab="sync quelle dateiimport superoffice zuordnung exchange protokoll">
+  <div class="actions sticky" data-tab="sync quelle dateiimport superoffice exchange protokoll">
     <button type="submit" class="primary">{{ _("Save") }}</button>
     <button type="button" data-test="superoffice">{{ _("Test data source") }}</button>
     <button type="button" data-test="3cx" data-target="api">{{ _("Test 3CX") }}</button>
@@ -424,7 +427,7 @@
 <form method="post" action="/webhook/unregister" id="wh_unregister" hidden
       onsubmit="return confirm(tr('Delete webhook in SuperOffice?'))"><input type="hidden" name="csrf" value="{{ csrf }}"></form>
 
-<section class="card" id="testresult" data-tab="sync quelle superoffice zuordnung exchange protokoll" hidden>
+<section class="card" id="testresult" data-tab="sync quelle dateiimport superoffice exchange protokoll" hidden>
   <h2>{{ _("Test result") }}</h2>
   <div id="testbody"></div>
 </section>

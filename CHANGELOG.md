@@ -3,6 +3,11 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.9.1 – 2026-12-07
+- Die Feldzuordnung steht jetzt direkt im Reiter der jeweiligen Quelle: die SuperOffice-Zuordnung unter
+  **SuperOffice-Daten**, die Zuordnung der Importdatei unter **Datei-Import-Daten**. Der eigene Reiter
+  *Feldzuordnung* entfällt; die Karte *Bereinigung der Daten* steht jetzt unter *Synchronisation*.
+
 ## 1.9.0 – 2026-12-07
 - **Menü umgebaut**: Der Datei-Import ist keine eigene Seite mehr, sondern der Reiter **Datei-Import-Daten** unter
   *Konfiguration* (Hochladen, aktuelle Datei mit Vorschau, Schlüsselspalte). Der Reiter *Datenquelle* heißt jetzt
