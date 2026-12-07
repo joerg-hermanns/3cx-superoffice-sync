@@ -336,8 +336,28 @@ def _redirect_uri(request: Request, cfg: dict[str, Any]) -> str:
     return cfg["superoffice"].get("redirect_uri") or str(request.url_for("oauth_callback"))
 
 
-def _config_view(request: Request, cfg: dict[str, Any], **extra: Any) -> HTMLResponse:
+async def _import_context(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Daten für den Reiter „Datei-Import-Daten“: aktuelle Datei, Spalten, Vorschau."""
+    headers: list[str] = []
+    rows: list[dict[str, str]] = []
+    error = None
+    path = current_file()
+    if path:
+        try:
+            headers, rows = await run_in_threadpool(read_rows, path)
+        except Exception as exc:  # noqa: BLE001
+            error = str(exc)
+    sample = rows[:10]
+    file_mapping = cfg["file"].get("mapping") or []
+    preview = [build_contact(r, file_mapping, cfg["sync"]["normalize_numbers"], cfg["sync"]["normalize_emails"])
+               for r in sample]
+    return {"has_file": bool(path), "headers": headers, "total": len(rows), "sample": sample,
+            "preview": preview, "preview_fields": [m["field"] for m in file_mapping], "error": error}
+
+
+async def _config_view(request: Request, cfg: dict[str, Any], **extra: Any) -> HTMLResponse:
     secret_set = {f"{s}_{k}": bool(cfg[s].get(k)) for s, k in SECRET_FIELDS}
+    extra = {**await _import_context(cfg), **extra}
     return render(
         request, "config.html", cfg=cfg, secret_set=secret_set, fields=MAPPING_FIELDS,
         default_redirect=str(request.url_for("oauth_callback")), managed=db.count_mappings(),
@@ -352,7 +372,7 @@ def _config_view(request: Request, cfg: dict[str, Any], **extra: Any) -> HTMLRes
 @app.get("/config", response_class=HTMLResponse)
 async def config_form(request: Request):
     require_user(request)
-    return _config_view(request, load_config())
+    return await _config_view(request, load_config())
 
 
 def _int(value: Any, default: int, lo: int, hi: int) -> int:
@@ -396,8 +416,16 @@ async def config_save(request: Request):
 
     so = cfg["superoffice"]
     for key in ("environment", "tenant", "webapi_url", "auth_mode", "client_id", "redirect_uri",
-                "source_mode", "selection_id", "archive_provider", "archive_filter", "key_column"):
+                "selection_id", "archive_provider", "archive_filter", "key_column"):
         so[key] = f(f"superoffice_{key}")
+    # Datenquelle (Reiter Synchronisation: superoffice | file) + Abfrageart (Reiter SuperOffice-Daten).
+    # Älteres Formularfeld superoffice_source_mode (selection | archive | file) wird weiter verstanden.
+    legacy = f("superoffice_source_mode")
+    query = f("superoffice_query_mode") or (legacy if legacy in ("selection", "archive") else "") \
+        or so.get("query_mode") or "selection"
+    source = f("data_source") or ("file" if legacy == "file" else "superoffice")
+    so["query_mode"] = query
+    so["source_mode"] = "file" if source == "file" else query
     so["page_size"] = clamp_page_size(f("superoffice_page_size") or PAGE_SIZE_DEFAULT)
     cfg["file"]["key_column"] = f("file_key_column")
     raw_cols = str(form.get("superoffice_columns", "")).replace("\n", ",")
@@ -437,7 +465,7 @@ async def config_save(request: Request):
         errors.append(t("Invalid SuperOffice environment"))
     if so["auth_mode"] not in ("system_user", "refresh_token"):
         errors.append(t("Invalid authentication mode"))
-    if so["source_mode"] not in ("selection", "archive", "file"):
+    if so["query_mode"] not in ("selection", "archive") or so["source_mode"] not in ("selection", "archive", "file"):
         errors.append(t("Invalid data source"))
     if so["source_mode"] == "selection" and so["selection_id"] and not so["selection_id"].isdigit():
         errors.append(t("The selection ID must be a number"))
@@ -456,7 +484,7 @@ async def config_save(request: Request):
         errors.append(t("Exchange: client secret is missing"))
     if errors:
         cfg["_warnings"] = old.get("_warnings", [])
-        return _config_view(request, cfg, flash=("err", " · ".join(errors)))
+        return await _config_view(request, cfg, flash=("err", " · ".join(errors)))
 
     # neue Sprache sofort, damit schon die Bestätigung in der gewählten Sprache erscheint
     i18n.reload()  # Sprachdateien neu einlesen (eigene Anpassungen in data/locales/ ohne Neustart)
@@ -637,29 +665,11 @@ async def test_webhook(request: Request):
 
 # --- Datei-Import ----------------------------------------------------------------------------
 
-@app.get("/import", response_class=HTMLResponse)
+@app.get("/import")
 async def import_page(request: Request):
+    """Früher eigene Seite – jetzt Reiter „Datei-Import-Daten“ der Konfiguration."""
     require_user(request)
-    cfg = load_config()
-    headers: list[str] = []
-    rows: list[dict[str, str]] = []
-    error = None
-    path = current_file()
-    if path:
-        try:
-            headers, rows = await run_in_threadpool(read_rows, path)
-        except Exception as exc:  # noqa: BLE001
-            error = str(exc)
-    sample = rows[:10]
-    file_mapping = cfg["file"].get("mapping") or []
-    preview = [build_contact(r, file_mapping, cfg["sync"]["normalize_numbers"], cfg["sync"]["normalize_emails"])
-               for r in sample]
-    preview_fields = [m["field"] for m in file_mapping]
-    return render(
-        request, "import.html", cfg=cfg, has_file=bool(path), headers=headers, total=len(rows),
-        sample=sample, preview=preview, preview_fields=preview_fields, error=error,
-        flash=request.session.pop("flash", None),
-    )
+    return RedirectResponse("/config#dateiimport", status_code=303)
 
 
 @app.post("/import")
@@ -670,17 +680,17 @@ async def import_upload(request: Request):
     upload = form.get("file")
     if not isinstance(upload, StarletteUploadFile) or not upload.filename:
         request.session["flash"] = ("err", t("Please select a file."))
-        return RedirectResponse("/import", status_code=303)
+        return RedirectResponse("/config#dateiimport", status_code=303)
     content = await upload.read(MAX_BYTES + 1)
     try:
         _, headers, rows = await run_in_threadpool(store_upload, upload.filename, content)
     except ImportError_ as exc:
         request.session["flash"] = ("err", str(exc))
-        return RedirectResponse("/import", status_code=303)
+        return RedirectResponse("/config#dateiimport", status_code=303)
     except Exception as exc:  # noqa: BLE001
         log.exception(t("Import failed"))
         request.session["flash"] = ("err", t("Could not read file: {error}", error=exc))
-        return RedirectResponse("/import", status_code=303)
+        return RedirectResponse("/config#dateiimport", status_code=303)
 
     cfg = load_config()
     cfg["file"].update(filename=upload.filename, uploaded_at=db.now_iso(), rows=len(rows))
@@ -703,7 +713,7 @@ async def import_upload(request: Request):
             notes.append(t("A sync is already running."))
     scheduler.wake()
     request.session["flash"] = ("ok", " ".join(notes))
-    return RedirectResponse("/import", status_code=303)
+    return RedirectResponse("/config#dateiimport", status_code=303)
 
 
 # --- Zugriffsliste ----------------------------------------------------------------------------

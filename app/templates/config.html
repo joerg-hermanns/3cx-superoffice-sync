@@ -23,8 +23,73 @@
 
 <div data-tabs>
 <nav class="tabs" aria-label="{{ _("Configuration sections") }}">
-  <a href="#sync">{{ _("Sync") }}</a><a href="#quelle">{{ _("Data source") }}</a><a href="#superoffice">{{ _("SuperOffice sign-in") }}</a><a href="#zuordnung">{{ _("Field mapping") }}</a><a href="#exchange">Exchange</a><a href="#protokoll">{{ _("Log") }}</a>
+  <a href="#sync">{{ _("Sync") }}</a><a href="#quelle">{{ _("SuperOffice data") }}</a><a href="#dateiimport">{{ _("File import data") }}</a><a href="#superoffice">{{ _("SuperOffice sign-in") }}</a><a href="#zuordnung">{{ _("Field mapping") }}</a><a href="#exchange">Exchange</a><a href="#protokoll">{{ _("Log") }}</a>
 </nav>
+
+<section class="card" data-tab="dateiimport">
+  <h2>{{ _("Upload export from SuperOffice") }}</h2>
+  <div class="flash flash-warn" data-src="selection archive">{{ _("The current data source is the SuperOffice API. You can switch to “File” when uploading.") }}</div>
+  <p class="muted small">
+    {{ _("In SuperOffice, open the selection, show the desired columns (first name, last name, company, phone, mobile, email …, if possible also the <b>person ID</b>) and export the list to Excel. Supported formats are <b>.xlsx</b> and <b>.csv</b> (separator ; or , – UTF-8 or Windows-1252).")|safe }}
+  </p>
+  <form method="post" action="/import" enctype="multipart/form-data" class="upload">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="file" name="file" accept=".xlsx,.csv,.txt" required>
+    <label class="check"><input type="checkbox" name="use_as_source" checked> {{ _("Use file as data source") }}</label>
+    <label class="check"><input type="checkbox" name="suggest_mapping" {% if not has_file or not cfg.file.mapping %}checked{% endif %}>
+      {{ _("Suggest field mapping automatically from the column headers (overwrites the current mapping)") }}</label>
+    <label class="check"><input type="checkbox" name="sync_now"> {{ _("Sync immediately after uploading") }}</label>
+    <div><button type="submit" class="primary">{{ _("Upload") }}</button></div>
+  </form>
+</section>
+
+<section class="card" data-tab="dateiimport">
+  <h2>{{ _("Current import file") }}</h2>
+  {% if error %}<div class="flash flash-err">{{ error }}</div>{% endif %}
+  {% if has_file %}
+  <dl class="facts">
+    <dt>{{ _("File") }}</dt><dd>{{ cfg.file.filename }}</dd>
+    <dt>{{ _("Uploaded") }}</dt><dd>{{ cfg.file.uploaded_at | dt }}</dd>
+    <dt>{{ _("Records") }}</dt><dd>{{ total }}</dd>
+    <dt>{{ _("Key column") }}</dt><dd>{% if cfg.file.key_column %}<code>{{ cfg.file.key_column }}</code>{% else %}{{ _("none – matching by first name/last name/company/email") }}{% endif %}</dd>
+    <dt>{{ _("Columns") }}</dt><dd class="mono small">{{ headers | join(", ") }}</dd>
+  </dl>
+  <h3>{{ _("Preview: how it will be created in 3CX (first {n} rows)", n=preview|length) }}</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr>{% for f in preview_fields %}<th>{{ f }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for p in preview %}
+        <tr>{% for f in preview_fields %}<td>{{ p.get(f, "") }}</td>{% endfor %}</tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="small"><a href="#feldzuordnung">{{ _("Edit field mapping") }} →</a></p>
+  <h3>{{ _("Raw data") }}</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for r in sample %}
+        <tr>{% for h in headers %}<td>{{ r.get(h, "") }}</td>{% endfor %}</tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">{{ _("No file uploaded yet.") }}</p>
+  {% endif %}
+</section>
+
+<section class="card" data-tab="dateiimport">
+  <h2>{{ _("Settings for the import file") }}</h2>
+  <label>{{ _("Key column in the file (optional)") }}
+    <input type="text" name="file_key_column" form="cfgform" value="{{ cfg.file.key_column }}" placeholder="{{ _("e.g. Person ID") }}">
+    <small>{{ _("Empty = contacts are matched by first name/last name/company/email. With an ID column, contacts are kept even when names change.") }}</small>
+  </label>
+  <p class="small"><a href="#feldzuordnung">{{ _("Field mapping for the import file") }} →</a></p>
+</section>
 
 <form method="post" action="/config" id="cfgform" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -37,6 +102,24 @@
       </select>
       <small>{{ _("Texts are in app/locales/<language>/*.json; custom adjustments in data/locales/<language>/*.json.") }}</small>
     </label>
+  </section>
+
+  <section class="card" data-tab="sync">
+    <h2>{{ _("Data source") }}</h2>
+    <div class="grid">
+      <label>{{ _("Source") }}
+        <select name="data_source" id="data_source">
+          <option value="superoffice" {% if cfg.superoffice.source_mode != "file" %}selected{% endif %}>{{ _("SuperOffice (via the API)") }}</option>
+          <option value="file" {% if cfg.superoffice.source_mode == "file" %}selected{% endif %}>{{ _("File import (Excel/CSV export, no API)") }}</option>
+        </select>
+        <small>{{ _("Settings in the tabs “SuperOffice data” and “File import data”.") }}</small>
+      </label>
+      <div data-src="file">
+        <div class="field-label">{{ _("Import file") }}</div>
+        <p>{% if cfg.file.filename %}{{ _("{name} – {n} records, {when}", name=cfg.file.filename, n=cfg.file.rows, when=cfg.file.uploaded_at|dt) }}{% else %}<span class="badge muted">{{ _("no file yet") }}</span>{% endif %}</p>
+        <a class="button" href="#dateiimport">{{ _("Upload file …") }}</a>
+      </div>
+    </div>
   </section>
 
   <section class="card" data-tab="sync">
@@ -101,63 +184,54 @@
   </section>
 
   <section class="card" data-tab="quelle">
-    <h2>{{ _("Data source") }}</h2>
+    <h2>{{ _("SuperOffice data") }}</h2>
+    <div class="flash flash-warn" data-src="file">{{ _("The import file is currently the data source (Sync → Data source) – the SuperOffice settings are not used.") }}</div>
     <div class="grid">
-      <label>{{ _("Source") }}
-        <select name="superoffice_source_mode" id="source_mode">
-          <option value="selection" {% if cfg.superoffice.source_mode == "selection" %}selected{% endif %}>{{ _("Selection (static or dynamic)") }}</option>
-          <option value="archive" {% if cfg.superoffice.source_mode == "archive" %}selected{% endif %}>{{ _("Archive query (provider + filter)") }}</option>
-          <option value="file" {% if cfg.superoffice.source_mode == "file" %}selected{% endif %}>{{ _("File import (Excel/CSV export, no API)") }}</option>
+      <label>{{ _("Query type") }}
+        <select name="superoffice_query_mode" id="query_mode">
+          <option value="selection" {% if cfg.superoffice.query_mode == "selection" %}selected{% endif %}>{{ _("Selection (static or dynamic)") }}</option>
+          <option value="archive" {% if cfg.superoffice.query_mode == "archive" %}selected{% endif %}>{{ _("Archive query (provider + filter)") }}</option>
         </select>
       </label>
-      <div data-src="file">
-        <div class="field-label">{{ _("Import file") }}</div>
-        <p>{% if cfg.file.filename %}{{ _("{name} – {n} records, {when}", name=cfg.file.filename, n=cfg.file.rows, when=cfg.file.uploaded_at|dt) }}{% else %}<span class="badge muted">{{ _("no file yet") }}</span>{% endif %}</p>
-        <a class="button" href="/import">{{ _("Upload file …") }}</a>
-      </div>
-      <label data-src="file">{{ _("Key column in the file (optional)") }}
-        <input type="text" name="file_key_column" value="{{ cfg.file.key_column }}" placeholder="{{ _("e.g. Person ID") }}">
-        <small>{{ _("Empty = contacts are matched by first name/last name/company/email. With an ID column, contacts are kept even when names change.") }}</small>
-      </label>
-      <label data-src="selection">{{ _("Selection ID") }}
+      <label data-query="selection">{{ _("Selection ID") }}
         <input type="text" name="superoffice_selection_id" value="{{ cfg.superoffice.selection_id }}" placeholder="{{ _("e.g. 123") }}" inputmode="numeric">
         <small>{{ _("The selection must have persons as its target table. The ID is shown in the selection's URL in SuperOffice.") }}</small>
       </label>
-      <label data-src="archive">{{ _("Archive provider") }}
+      <label data-query="archive">{{ _("Archive provider") }}
         <input type="text" name="superoffice_archive_provider" value="{{ cfg.superoffice.archive_provider }}" placeholder="Person">
       </label>
-      <label data-src="archive">{{ _("OData filter ($filter)") }}
+      <label data-query="archive">{{ _("OData filter ($filter)") }}
         <input type="text" name="superoffice_archive_filter" value="{{ cfg.superoffice.archive_filter }}" placeholder="{{ _("e.g. personContact/category eq 'Customer'") }}">
       </label>
-      <label data-src="selection archive">{{ _("Page size (records per request)") }}
+      <label>{{ _("Page size (records per request)") }}
         <input type="number" name="superoffice_page_size" min="1000" max="5000" step="100" value="{{ [cfg.superoffice.page_size or 1000, 1000] | max }}">
         <small>{{ _("Fetched page by page with <code>$top</code>/<code>$skip</code>, sorted by the key column. SuperOffice recommends at least 1000.")|safe }}</small>
       </label>
-      <label data-src="selection archive">{{ _("Key column (unique ID)") }}
+      <label>{{ _("Key column (unique ID)") }}
         <input type="text" name="superoffice_key_column" value="{{ cfg.superoffice.key_column }}">
       </label>
-      <label class="span2" data-src="selection archive">{{ _("Columns to fetch ($select, one per line)") }}
+      <label class="span2">{{ _("Columns to fetch ($select, one per line)") }}
         <textarea name="superoffice_columns" id="so_columns" rows="8" spellcheck="false">{{ cfg.superoffice.columns | join("\n") }}</textarea>
         <small>{{ _("Column names differ by source – in a selection the company name is e.g. <code>name</code>, whereas in the “Person” archive it is <code>personContact/name</code>.")|safe }}</small>
       </label>
-      <label class="span2" data-src="selection archive">{{ _("Columns with the modification date (for incremental fetch, comma-separated)") }}
+      <label class="span2">{{ _("Columns with the modification date (for incremental fetch, comma-separated)") }}
         <input type="text" name="superoffice_updated_columns" id="so_updated_columns" spellcheck="false"
                value="{{ cfg.superoffice.updated_columns | join(', ') }}">
         <small>{{ _("Modification date of the person and the company. Selection: <code>personUpdatedDate, updatedDate</code>, “Person” archive: <code>personUpdatedDate, personContact/updatedDate</code>.")|safe }}</small>
       </label>
-      <div class="span2" data-src="selection archive">
+      <div class="span2">
         <button type="button" id="apply_preset">{{ _("Insert default columns and mapping for this source") }}</button>
         <small class="muted">{{ _("Overwrites columns, key column and field mapping in the form – then click “Save”.") }}</small>
       </div>
     </div>
   </section>
 
-  <section class="card" data-tab="quelle" data-src="selection archive">
+  <section class="card" data-tab="quelle">
     <h2>{{ _("Incremental fetch") }}</h2>
     <div class="grid">
-      <label class="check" data-src="selection archive"><input type="checkbox" name="sync_incremental" {% if cfg.sync.incremental %}checked{% endif %}>
+      <label class="check"><input type="checkbox" name="sync_incremental" {% if cfg.sync.incremental %}checked{% endif %}>
         {{ _("Load only new and changed records from SuperOffice (incremental fetch)") }}</label>
-      <label data-src="selection archive">{{ _("Full sync at least every (hours)") }}
+      <label>{{ _("Full sync at least every (hours)") }}
         <input type="number" name="sync_full_sync_hours" min="1" max="720" value="{{ cfg.sync.full_sync_hours }}">
         <small>{{ _("To be safe, everything is reloaded regularly. Last full fetch: {full} · last fetch: {last}", full=full_last|dt, last=source_last|dt) }}</small>
       </label>
@@ -337,7 +411,7 @@
     <p class="muted small">{{ _("The app writes to <code>data/logs/app.log</code> (older: <code>app.log.1</code> …) and also to <code>docker compose logs</code>. Changes take effect immediately after saving.")|safe }}</p>
   </section>
 
-  <div class="actions sticky" data-tab="sync quelle superoffice zuordnung exchange protokoll">
+  <div class="actions sticky" data-tab="sync quelle dateiimport superoffice zuordnung exchange protokoll">
     <button type="submit" class="primary">{{ _("Save") }}</button>
     <button type="button" data-test="superoffice">{{ _("Test data source") }}</button>
     <button type="button" data-test="3cx" data-target="api">{{ _("Test 3CX") }}</button>

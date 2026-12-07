@@ -3,6 +3,15 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.9.0 – 2026-12-07
+- **Menü umgebaut**: Der Datei-Import ist keine eigene Seite mehr, sondern der Reiter **Datei-Import-Daten** unter
+  *Konfiguration* (Hochladen, aktuelle Datei mit Vorschau, Schlüsselspalte). Der Reiter *Datenquelle* heißt jetzt
+  **SuperOffice-Daten**. Der alte Pfad `/import` leitet auf den neuen Reiter weiter.
+- Die Auswahl der Datenquelle ist aufgeteilt: *Synchronisation → Datenquelle* wählt **SuperOffice** oder
+  **Importdatei**, *SuperOffice-Daten → Abfrageart* wählt **Selektion** oder **Archiv**. Dadurch sind die
+  SuperOffice-Einstellungen auch dann sichtbar und bearbeitbar, wenn gerade die Importdatei die Quelle ist.
+  Neu in der Konfiguration: `superoffice.query_mode` (wird beim Laden aus `source_mode` übernommen).
+
 ## 1.8.0 – 2026-12-07
 - **Getrennte Feldzuordnung für SuperOffice und Importdatei**: Unter *Feldzuordnung* gibt es zwei Tabellen,
   verwendet wird die der gewählten Datenquelle (Hinweis „aktiv“). Ein Wechsel der Quelle überschreibt die andere

@@ -53,8 +53,22 @@
     apply();
   }
   toggle("auth_mode", "data-auth");
-  toggle("source_mode", "data-src");
+  toggle("query_mode", "data-query");
   toggle("sync_target", "data-target");
+
+  // Wirksame Datenquelle (selection | archive | file) aus „Datenquelle“ (Synchronisation) und
+  // „Abfrageart“ (SuperOffice-Daten) – steuert alle Elemente mit data-src
+  (function sourceMode() {
+    const ds = document.getElementById("data_source"), qm = document.getElementById("query_mode");
+    const apply = () => {
+      const mode = ds.value === "file" ? "file" : qm.value;
+      document.querySelectorAll("[data-src]").forEach(el => {
+        el.hidden = !el.getAttribute("data-src").split(" ").includes(mode);
+      });
+    };
+    ds.addEventListener("change", apply); qm.addEventListener("change", apply);
+    apply();
+  })();
 
   // Exchange: Ordnername nur ohne „Standard-Kontaktordner verwenden“
   const exDefault = document.getElementById("ex_default_folder"), exFolder = document.getElementById("ex_folder");
@@ -88,7 +102,7 @@
 
   // Standardwerte für die gewählte SuperOffice-Quelle einsetzen
   document.getElementById("apply_preset").addEventListener("click", () => {
-    const mode = document.getElementById("source_mode").value;
+    const mode = document.getElementById("query_mode").value;
     const p = (window.PRESETS || {})[mode];
     if (!p || !confirm(tr("Replace columns, key column and field mapping with the default values?"))) return;
     document.getElementById("so_columns").value = p.columns.join("\n");

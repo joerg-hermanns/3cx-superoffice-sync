@@ -82,7 +82,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "private_key": "",
         "refresh_token": "",
         "redirect_uri": "",
-        "source_mode": "selection",  # selection | archive | file
+        "source_mode": "selection",  # wirksame Quelle: selection | archive | file
+        "query_mode": "selection",  # SuperOffice-Abfrageart (selection | archive), bleibt auch bei Quelle „file“
         "selection_id": "",
         "archive_provider": "Person",
         "archive_filter": "",
@@ -202,6 +203,9 @@ def load_config() -> dict[str, Any]:
             raw = json.loads(path.read_text(encoding="utf-8"))
         cfg = _merge(DEFAULT_CONFIG, raw)
         _split_mapping(raw, cfg)
+        if "query_mode" not in (raw.get("superoffice") or {}):  # bis 1.8.0 nur source_mode
+            mode = cfg["superoffice"].get("source_mode")
+            cfg["superoffice"]["query_mode"] = mode if mode in ("selection", "archive") else "selection"
         warnings = []
         for section, key in SECRET_FIELDS:
             try:

@@ -160,6 +160,11 @@ den Rechten des Benutzers, der sich bei „Mit SuperOffice verbinden“ anmeldet
 
 ### Datenquelle
 
+Unter *Konfiguration → Synchronisation → Datenquelle* wird gewählt, ob die Kontakte aus **SuperOffice** (über die
+API) oder aus einer **Importdatei** kommen. Die Einstellungen dazu stehen in den Reitern **SuperOffice-Daten**
+(Abfrageart, Selektion/Archiv, Spalten, Änderungsabruf) und **Datei-Import-Daten** (Hochladen, Vorschau,
+Schlüsselspalte). Beide bleiben gespeichert, auch wenn gerade die andere Quelle aktiv ist.
+
 - **Selektion** (empfohlen): Eine Selektion mit Zieltabelle *Person* anlegen (statisch oder dynamisch)
   und deren ID eintragen. Die Selektion lässt sich in SuperOffice jederzeit anpassen, ohne die App anzufassen.
 - **Archiv-Abfrage**: Provider (z. B. `Person`) und OData-`$filter` frei angeben.
@@ -222,7 +227,7 @@ Wenn (noch) keine registrierte SuperOffice-Anwendung vorhanden ist:
 
 1. In SuperOffice die Selektion öffnen, die gewünschten Spalten einblenden (Vorname, Nachname, Firma, Telefon,
    Mobil, E-Mail …, möglichst auch die **Personen-ID**) und die Liste nach Excel exportieren.
-2. Im Webinterface unter **Datei-Import** die `.xlsx`- oder `.csv`-Datei hochladen. Beim ersten Mal
+2. Im Webinterface unter *Konfiguration →* **Datei-Import-Daten** die `.xlsx`- oder `.csv`-Datei hochladen. Beim ersten Mal
    „Feldzuordnung automatisch vorschlagen“ anhaken und die Vorschau prüfen. Der Vorschlag landet in der
    Feldzuordnung der Importdatei, die SuperOffice-Zuordnung bleibt unverändert.
 3. Synchronisieren (Haken „sofort synchronisieren“ oder auf der Statusseite).
@@ -314,8 +319,8 @@ Zusätzlich zu 3CX kann die App dieselben Kontakte in einen Kontaktordner einer 
   | `BusinessCountry` | `country` | `personContact/country` |
 
   Das ist die **Postanschrift** der Firma; für die Besuchsadresse `streetAddress/…` statt `postAddress/…` verwenden
-  (die Adresse der Person selbst wäre `personAddress/…`). Die Spalten müssen zusätzlich unter *Datenquelle → Spalten*
-  eingetragen sein; der Knopf *Standardspalten und -zuordnung für diese Quelle einsetzen* (Tab *Datenquelle*) trägt
+  (die Adresse der Person selbst wäre `personAddress/…`). Die Spalten müssen zusätzlich unter *SuperOffice-Daten → Spalten*
+  eingetragen sein; der Knopf *Standardspalten und -zuordnung für diese Quelle einsetzen* (Reiter *SuperOffice-Daten*) trägt
   beides ein. *Datenquelle testen* zeigt, ob SuperOffice die Spalten liefert.
 
 - Fehler beim Exchange-Abgleich beeinträchtigen den 3CX-Teil nicht; der Lauf wird dann als Warnung/Fehler markiert.
