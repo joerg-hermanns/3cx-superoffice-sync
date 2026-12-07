@@ -82,7 +82,6 @@
   "Cannot read Excel file: {error}": "Excel-Datei kann nicht gelesen werden: {error}",
   "Field “{field}” does not exist in the 3CX import – ignored": "Feld „{field}“ gibt es im 3CX-Import nicht – ignoriert",
   "Column “{col}” mapped more than once – first value kept": "Spalte „{col}“ mehrfach zugeordnet – erster Wert bleibt",
-  "Company name truncated to {n} characters": "Firmenname auf {n} Zeichen gekürzt",
   "TRUSTED_PROXIES: “%s” is neither an IP address nor a network – ignored": "TRUSTED_PROXIES: „%s“ ist keine IP-Adresse und kein Netz – ignoriert",
   "Secret cannot be decrypted (SECRET_KEY changed?)": "Secret kann nicht entschlüsselt werden (SECRET_KEY geändert?)",
   "3CX-SuperOffice-Sync {version} starting": "3CX-SuperOffice-Sync {version} startet",

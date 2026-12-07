@@ -449,6 +449,11 @@ async def _sync_threecx(cfg: dict[str, Any], log: RunLogger, contacts: dict[str,
         db.replace_export_hashes(hashes)
         for note in info["notes"]:
             log.warn(note)
+        if info.get("truncated"):
+            log.info(t("Company name truncated to {n} characters for 3CX: {count} companies",
+                       n=info["max_company"], count=len(info["truncated"])))
+            for i, name in enumerate(info["truncated"], 1):
+                _detail(log, i, t("Truncated: {name}", name=name))
         msg = t("3CX import file created: {n} contacts ({diff})", n=info['count'], diff=diff)
         if info["parts"]:
             msg += t(", additionally in {parts} part files of {size} each", parts=len(info['parts']), size=part_size)

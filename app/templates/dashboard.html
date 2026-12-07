@@ -54,6 +54,7 @@
     {% for p in export.parts %}<a href="/export/{{ p }}">{{ p }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
   {% endif %}
   {% for n in export.notes %}<div class="flash flash-warn small">{{ n }}</div>{% endfor %}
+  {% if export.truncated %}<p class="muted small">{{ _("Company name truncated to {n} characters for 3CX: {count} companies", n=export.max_company, count=export.truncated|length) }}</p>{% endif %}
   {% else %}
   <p class="muted">{{ _("No file created yet – click “Synchronize”.") }}</p>
   {% endif %}

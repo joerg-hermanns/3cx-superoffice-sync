@@ -50,8 +50,8 @@ def to_row(data: dict[str, str]) -> tuple[dict[str, str], list[str]]:
             continue
         row[col] = value
     if len(row["Company"]) > MAX_COMPANY:
+        # kein Problem, nur Information – wird in write_export() gezählt und als INFO protokolliert
         row["Company"] = row["Company"][:MAX_COMPANY].rstrip()
-        notes.append(t("Company name truncated to {n} characters", n=MAX_COMPANY))
     return row, notes
 
 
@@ -69,10 +69,14 @@ def write_export(contacts: list[dict[str, str]], part_size: int | None = PART_SI
     """Schreibt die Gesamtdatei und – wenn part_size gesetzt ist und überschritten wird – zusätzlich
     Teildateien mit je part_size Kontakten."""
     rows, notes = [], set()
+    truncated: list[str] = []  # Firmennamen, die für 3CX gekürzt wurden (nur Information)
     for c in sorted(contacts, key=lambda d: (d.get("CompanyName", "").lower(), d.get("LastName", "").lower(),
                                               d.get("FirstName", "").lower())):
         row, n = to_row(c)
         rows.append(row)
+        company = (c.get("CompanyName") or "").strip()
+        if len(company) > MAX_COMPANY and company not in truncated:
+            truncated.append(company)
         notes.update(n)
     out = export_dir()
     for old in out.glob("3cx-telefonbuch*.csv"):
@@ -86,7 +90,7 @@ def write_export(contacts: list[dict[str, str]], part_size: int | None = PART_SI
             parts.append(name)
     info = {"created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "count": len(rows), "parts": parts, "part_size": part_size if parts else None,
-            "notes": sorted(notes)}
+            "notes": sorted(notes), "truncated": truncated, "max_company": MAX_COMPANY}
     (out / "export.json").write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
     return info
 

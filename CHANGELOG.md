@@ -3,6 +3,11 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.9.2 – 2026-12-07
+- Firmennamen über 50 Zeichen, die für die 3CX-Importdatei gekürzt werden, sind keine Warnung mehr, sondern eine
+  Information: Das Protokoll nennt als INFO die Anzahl und die betroffenen Firmen, der Lauf bleibt „erfolgreich“, und
+  die Statusseite zeigt einen grauen Hinweis statt eines gelben.
+
 ## 1.9.1 – 2026-12-07
 - Die Feldzuordnung steht jetzt direkt im Reiter der jeweiligen Quelle: die SuperOffice-Zuordnung unter
   **SuperOffice-Daten**, die Zuordnung der Importdatei unter **Datei-Import-Daten**. Der eigene Reiter
