@@ -1,4 +1,4 @@
-"""Client-Adresse hinter einem Reverse Proxy (ASGI-Variante des Moduls aus hego-mailrouter).
+"""Client-Adresse hinter einem Reverse Proxy (ASGI-Variante des Moduls aus mailrouter-office365).
 
 Nur Anfragen, die *von* einem vertrauenswürdigen Proxy kommen, dürfen die Client-Adresse per X-Forwarded-For
 (oder X-Real-IP) und Schema/Host per X-Forwarded-Proto / X-Forwarded-Host setzen. Bei allen anderen werden diese

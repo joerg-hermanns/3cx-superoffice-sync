@@ -1,5 +1,18 @@
 # SuperOffice → 3CX Telefonbuch-Sync
 
+> [!WARNING]
+> **Hobbyprojekt – Nutzung auf eigenes Risiko, kein Support.**
+> Dieser Sync ist ein privates Hobbyprojekt. Wer ihn installiert, betreibt oder forkt, tut das **ganz auf eigenes
+> Risiko** – die App bekommt API-Zugriff auf SuperOffice und auf die 3CX (optional auch auf eine Shared-Mailbox in
+> Exchange Online) und kann Kontakte im 3CX-Telefonbuch bzw. im Kontaktordner anlegen, ändern und löschen. Es gibt
+> **keine Gewährleistung und keinen Support**: Ich kann und werde keine Fragen beantworten, nicht bei der
+> Installation helfen und Fehler nicht auf Anfrage beheben.
+> Bitte zuerst in einer unkritischen Testumgebung ausprobieren, bevor die App an ein produktives Telefonbuch darf.
+>
+> **Echte Sicherheitslücke gefunden?** Über einen Hinweis bin ich sehr dankbar – bitte vertraulich über
+> *Security → Report a vulnerability* auf GitHub melden (siehe [SECURITY.md](SECURITY.md)), nicht als öffentliches
+> Issue.
+
 Synchronisiert eine SuperOffice-Selektion (oder eine Archiv-Abfrage) regelmäßig in das
 **Firmen-Telefonbuch** einer 3CX V20 (on premises). Mit Webinterface für Status, Historie und Konfiguration.
 

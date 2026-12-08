@@ -3,6 +3,12 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.9.3 – 2026-12-08
+- README: Hinweis ganz oben – privates Hobbyprojekt, Nutzung auf eigenes Risiko, kein Support; echte
+  Sicherheitslücken bitte vertraulich über *Security → Report a vulnerability* melden.
+- Neue `SECURITY.md` mit dem Ablauf für vertrauliche Meldungen von Sicherheitslücken.
+- Code-Kommentare in `app/access.py` und `app/proxy.py` verweisen jetzt auf das Projekt `mailrouter-office365`.
+
 ## 1.9.2 – 2026-12-07
 - Firmennamen über 50 Zeichen, die für die 3CX-Importdatei gekürzt werden, sind keine Warnung mehr, sondern eine
   Information: Das Protokoll nennt als INFO die Anzahl und die betroffenen Firmen, der Lauf bleibt „erfolgreich“, und

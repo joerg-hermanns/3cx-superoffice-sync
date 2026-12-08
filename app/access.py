@@ -1,5 +1,5 @@
 """Zugriffsliste: Das Webinterface darf nur von diesen IP-Adressen, Netzen oder DNS-Namen benutzt werden.
-(Übernommen aus hego-mailrouter.)
+(Übernommen aus mailrouter-office365.)
 
 Die Liste liegt als Textdatei im Datenordner (access.txt), damit sie auch bei gestopptem Container bearbeitet
 werden kann – z. B. wenn man sich ausgesperrt hat. Änderungen an der Datei werden auch im laufenden Betrieb übernommen.
