@@ -3,6 +3,12 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.10.1 – 2026-12-16
+- Sicherheitsupdates der Abhängigkeiten (Dependabot): `python-multipart` 0.0.20 → 0.0.34
+  (u. a. Denial of Service beim Auswerten von Formularen), `cryptography` 44.0.0 → 51.0.1
+  (u. a. OpenSSL in den Wheels), `jinja2` 3.1.4 → 3.1.6 (Sandbox-Ausbrüche).
+  Nach dem Update das Image neu bauen: `docker compose up -d --build`.
+
 ## 1.10.0 – 2026-12-16
 - Neue Weboberfläche im Stil von MailRouter: Seitenmenü links mit Icons (Übersicht, Einstellungen →
   Konfiguration / Zugriff), schmale Kopfleiste mit Seitentitel, Status-Anzeige des Zeitplans,
