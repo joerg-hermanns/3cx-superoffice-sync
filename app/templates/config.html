@@ -1,5 +1,7 @@
 {% extends "base.html" %}
+{% import "_icons.html" as icons %}
 {% block title %}{{ _("Configuration") }} – SuperOffice → 3CX{% endblock %}
+{% block pagetitle %}{{ _("Settings") }} / {{ _("Configuration") }}{% endblock %}
 {% macro secret(name, label, multiline=false, hint="") %}
   <label>{{ label }}
     {% if multiline %}
@@ -37,9 +39,15 @@
 <div class="flash flash-err">{{ _("{w} – please re-enter the secret.", w=w) }}</div>
 {% endfor %}
 
-<div data-tabs>
+<div class="page-head"><h1>{{ _("Configuration") }}</h1></div>
+<div data-tabs class="side-tabs">
 <nav class="tabs" aria-label="{{ _("Configuration sections") }}">
-  <a href="#sync">{{ _("Sync") }}</a><a href="#quelle">{{ _("SuperOffice data") }}</a><a href="#dateiimport">{{ _("File import data") }}</a><a href="#superoffice">{{ _("SuperOffice sign-in") }}</a><a href="#exchange">Exchange</a><a href="#protokoll">{{ _("Log") }}</a>
+  <a href="#sync">{{ icons.icon('sync') }}{{ _("Sync") }}</a>
+  <a href="#quelle">{{ icons.icon('database') }}{{ _("SuperOffice data") }}</a>
+  <a href="#dateiimport">{{ icons.icon('file') }}{{ _("File import data") }}</a>
+  <a href="#superoffice">{{ icons.icon('key') }}{{ _("SuperOffice sign-in") }}</a>
+  <a href="#exchange">{{ icons.icon('mail') }}Exchange</a>
+  <a href="#protokoll">{{ icons.icon('logs') }}{{ _("Log") }}</a>
 </nav>
 
 <section class="card" data-tab="dateiimport">
@@ -415,11 +423,12 @@
   </section>
 
   <div class="actions sticky" data-tab="sync quelle dateiimport superoffice exchange protokoll">
-    <button type="submit" class="primary">{{ _("Save") }}</button>
+    <span class="dirty-note">{{ _("No unsaved changes") }}</span>
     <button type="button" data-test="superoffice">{{ _("Test data source") }}</button>
     <button type="button" data-test="3cx" data-target="api">{{ _("Test 3CX") }}</button>
     <button type="button" data-test="exchange">{{ _("Test Exchange") }}</button>
-    <span class="muted small">{{ _("Save applies the settings of all tabs. Tests use the <b>saved</b> configuration.")|safe }}</span>
+    <button type="submit" class="primary">{{ _("Save") }}</button>
+    <small>{{ _("Save applies the settings of all tabs. Tests use the <b>saved</b> configuration.")|safe }}</small>
   </div>
 </form>
 

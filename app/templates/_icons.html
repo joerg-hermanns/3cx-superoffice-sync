@@ -1,0 +1,25 @@
+{# Linien-Icons (24×24, Strich = currentColor), wie in MailRouter: {{ icons.icon('settings') }} #}
+{% set ICON_PATHS = {
+  'dashboard': 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
+  'settings': 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4',
+  'access': 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM9 12l2 2 4-4',
+  'sync': 'M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2',
+  'database': 'M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6',
+  'file': 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
+  'key': 'M15 9a4 4 0 1 1-1.2-2.8M14.8 9.2L21 3M18 6l2 2M8.5 13.5L3 19v2h3l1-1v-2h2v-2h2l1.5-1.5',
+  'mail': 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 7l9 6 9-6',
+  'logs': 'M4 5h16v14H4zM8 10l3 2-3 2M13 15h3',
+  'menu': 'M4 6h16M4 12h16M4 18h16',
+  'more': 'M5 12h.01M12 12h.01M19 12h.01',
+  'moon': 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
+  'sun': 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
+  'auto': 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M12 8l4.5-3.2M12 13l7-5M12 18l7.5-5',
+  'chevron': 'M6 9l6 6 6-6',
+  'download': 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  'play': 'M7 4l12 8-12 8z',
+  'phone': 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z',
+} %}
+{% macro icon(name, size=18) -%}
+<svg class="ico" aria-hidden="true" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+     stroke-width="{{ 2.6 if name == 'more' else 1.8 }}" stroke-linecap="round" stroke-linejoin="round"><path d="{{ ICON_PATHS[name] }}"/></svg>
+{%- endmacro %}

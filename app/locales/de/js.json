@@ -26,5 +26,8 @@
   "js:new": "neu",
   "js:Remove": "Entfernen",
   "js:Delete webhook in SuperOffice?": "Webhook in SuperOffice löschen?",
-  "js:Really delete all contacts created by the app in 3CX?": "Wirklich alle von der App angelegten Kontakte in 3CX löschen?"
+  "js:Really delete all contacts created by the app in 3CX?": "Wirklich alle von der App angelegten Kontakte in 3CX löschen?",
+  "js:Close": "Schließen",
+  "js:Unsaved changes": "Ungespeicherte Änderungen",
+  "js:No unsaved changes": "Keine ungespeicherten Änderungen"
 }

@@ -1,59 +1,104 @@
 {% extends "base.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}{{ _("Overview") }} – SuperOffice → 3CX{% endblock %}
+{% block pagetitle %}{{ _("Overview") }}{% endblock %}
 {% block content %}
 {% for w in warnings %}
-<div class="flash flash-err">{{ _("Configuration: {w} – please re-enter the secret.", w=w) }}</div>
+<div class="flash err">{{ _("Configuration: {w} – please re-enter the secret.", w=w) }}</div>
 {% endfor %}
 
-<section class="tiles">
-  <div class="tile">
-    <div class="tile-label">{{ _("Status") }}</div>
-    <div class="tile-value" id="st-state">
-      {% if status.running %}<span class="badge running">{{ _("Syncing …") }}</span>
-      {% elif status.enabled %}<span class="badge success">{{ _("Active") }}</span>
-      {% else %}<span class="badge muted">{{ _("Schedule off") }}</span>{% endif %}
-    </div>
-    <div class="tile-sub">{% if status.enabled %}{{ _("every {n} minutes", n=status.interval_minutes) }}{% else %}{{ _("manual runs only") }}{% endif %}</div>
+<div class="page-head">
+  <h1>{{ _("Overview") }}</h1>
+  <div class="actions">
+    <form method="post" action="/sync/run">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button type="submit" class="primary" {% if status.running %}disabled{% endif %}
+              title="{% if target == 'csv' %}{% if exchange_enabled %}{{ _("Reads SuperOffice, creates the 3CX import file and syncs the Exchange contact folder") }}{% else %}{{ _("Reads SuperOffice and creates the 3CX import file") }}{% endif %}{% else %}{% if exchange_enabled %}{{ _("Syncs SuperOffice with 3CX and syncs the Exchange contact folder") }}{% else %}{{ _("Syncs SuperOffice with 3CX") }}{% endif %}{% endif %}">{{ icons.icon('play', 15) }} {{ _("Synchronize") }}</button>
+    </form>
+    <details class="menu-more">
+      <summary class="icon-btn" aria-label="{{ _("More actions") }}" title="{{ _("More actions") }}">{{ icons.icon('more') }}</summary>
+      <div class="menu-pop right">
+        <form method="post" action="/sync/run">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="dry_run" value="1">
+          <button type="submit" {% if status.running %}disabled{% endif %}>{{ _("Dry run (no changes)") }}</button>
+          <div class="menu-note">{{ _("Reads all systems and logs what would be changed – without changing anything") }}</div>
+        </form>
+        {% if source_mode != "file" %}
+        <form method="post" action="/sync/run">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="full" value="1">
+          <button type="submit" {% if status.running %}disabled{% endif %}>{{ _("Full sync") }}</button>
+          <div class="menu-note">{{ _("Reloads all records from SuperOffice instead of only the changes") }}</div>
+        </form>
+        {% endif %}
+      </div>
+    </details>
   </div>
-  <div class="tile">
-    <div class="tile-label">{{ _("Next run") }}</div>
-    <div class="tile-value" id="st-next">{{ status.next_run or "–" }}</div>
-  </div>
-  <div class="tile">
-    <div class="tile-label">{{ _("Last run") }}</div>
-    <div class="tile-value">
-      {% if runs %}{% set r = runs[0] %}
-        <span class="badge {{ r.status }}">{{ _(STATUS_LABELS.get(r.status, r.status)) }}</span>
+</div>
+
+{# Statuszeile wie in MailRouter: Zustand, nächster Lauf, Intervall #}
+<div class="card status-band">
+  <span class="sb-state">
+    {% if status.running %}<span class="big-dot run"></span>{{ _("Syncing …") }}
+    {% elif status.enabled %}<span class="big-dot"></span>{{ _("Active") }}
+    {% else %}<span class="big-dot muted"></span>{{ _("Schedule off") }}{% endif %}
+  </span>
+  <span class="sb-item">{{ _("Next run") }} <strong id="st-next">{{ status.next_run or "–" }}</strong></span>
+  <span class="sb-item">{% if status.enabled %}{{ _("every {n} minutes", n=status.interval_minutes) }}{% else %}{{ _("manual runs only") }}{% endif %}</span>
+  <span class="sb-right">
+    <span class="pill">{{ _("Source") }}: {{ _("Import file") if source_mode == "file" else "SuperOffice" }}</span>
+    <span class="pill">{{ _("Target") }}: {{ _("3CX import file") if target == "csv" else "3CX API" }}</span>
+    {% if exchange_enabled %}<span class="pill">Exchange</span>{% endif %}
+  </span>
+</div>
+
+<div class="grid cards">
+  <div class="card stat">
+    <div class="label">{{ _("Last run") }}</div>
+    <div class="value">
+      {% if runs %}{% set r = runs[0] %}<span class="badge {{ r.status }}">{{ _(STATUS_LABELS.get(r.status, r.status)) }}</span>
       {% else %}–{% endif %}
     </div>
-    <div class="tile-sub">{% if runs %}{{ runs[0].started_at | dt }}{% endif %}</div>
+    <div class="sub">{% if runs %}{{ runs[0].started_at | dt }} · <a href="/runs/{{ runs[0].id }}">{{ _("Log") }}</a>{% else %}{{ _("No sync performed yet.") }}{% endif %}</div>
+  </div>
+  <div class="card stat">
+    <div class="label">{{ _("Records in source") }}</div>
+    <div class="value">{{ runs[0].source_count if runs else "–" }}</div>
+    <div class="sub">{% if runs %}{{ _("Skipped") }} {{ runs[0].skipped }}{% endif %}</div>
+  </div>
+  <div class="card stat">
+    <div class="label">{{ _("New / Changed / Deleted") }}</div>
+    <div class="value">{% if runs %}{{ runs[0].created }} / {{ runs[0].updated }} / {{ runs[0].deleted }}{% else %}–{% endif %}</div>
+    <div class="sub">{% if runs %}{{ _("Unchanged") }} {{ runs[0].unchanged }}{% if runs[0].errors %} · <span class="err-text">{{ _("Error") }} {{ runs[0].errors }}</span>{% endif %}{% endif %}</div>
   </div>
   {% if target == "csv" %}
-  <div class="tile">
-    <div class="tile-label">{{ _("3CX import file") }}</div>
-    <div class="tile-value">{% if export %}{{ _("{n} contacts", n=export.count) }}{% else %}–{% endif %}</div>
-    <div class="tile-sub">{% if export %}{{ _("created {when}", when=export.created_at|dt) }}{% else %}{{ _("not created yet") }}{% endif %}</div>
+  <div class="card stat">
+    <div class="label">{{ _("3CX import file") }}</div>
+    <div class="value">{% if export %}{{ export.count }}{% else %}–{% endif %}</div>
+    <div class="sub">{% if export %}{{ _("created {when}", when=export.created_at|dt) }}{% else %}{{ _("not created yet") }}{% endif %}</div>
   </div>
   {% else %}
-  <div class="tile">
-    <div class="tile-label">{{ _("Managed contacts in 3CX") }}</div>
-    <div class="tile-value" id="st-count">{{ status.managed_contacts }}</div>
+  <div class="card stat">
+    <div class="label">{{ _("Managed contacts in 3CX") }}</div>
+    <div class="value" id="st-count">{{ status.managed_contacts }}</div>
   </div>
   {% endif %}
-</section>
+</div>
 
 {% if target == "csv" %}
 <section class="card">
   <h2>{{ _("Import file for 3CX") }}</h2>
   {% if export %}
-  <p>
-    <a class="button primary-link" href="/export/3cx-telefonbuch.csv">⤓ {{ _("Download {file}", file="3cx-telefonbuch.csv") }}</a>
+  <div class="download">
+    <a class="button primary" href="/export/3cx-telefonbuch.csv">{{ icons.icon('download', 16) }} {{ _("Download {file}", file="3cx-telefonbuch.csv") }}</a>
     <span class="muted small">{{ _("{n} contacts", n=export.count) }} · {{ _("created {when}", when=export.created_at|dt) }}</span>
-  </p>
+  </div>
   {% if export.parts %}
   <p class="small">{{ _("Also split into parts of {n} contacts each (large files can make the 3CX import hang):", n=export.part_size or "") }}
     {% for p in export.parts %}<a href="/export/{{ p }}">{{ p }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
   {% endif %}
-  {% for n in export.notes %}<div class="flash flash-warn small">{{ n }}</div>{% endfor %}
+  {% for n in export.notes %}<div class="flash warn small">{{ n }}</div>{% endfor %}
   {% if export.truncated %}<p class="muted small">{{ _("Company name truncated to {n} characters for 3CX: {count} companies", n=export.max_company, count=export.truncated|length) }}</p>{% endif %}
   {% else %}
   <p class="muted">{{ _("No file created yet – click “Synchronize”.") }}</p>
@@ -62,30 +107,8 @@
 </section>
 {% endif %}
 
-<section class="actions">
-  <form method="post" action="/sync/run" class="inline">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <button type="submit" class="primary" {% if status.running %}disabled{% endif %}
-            title="{% if target == 'csv' %}{% if exchange_enabled %}{{ _("Reads SuperOffice, creates the 3CX import file and syncs the Exchange contact folder") }}{% else %}{{ _("Reads SuperOffice and creates the 3CX import file") }}{% endif %}{% else %}{% if exchange_enabled %}{{ _("Syncs SuperOffice with 3CX and syncs the Exchange contact folder") }}{% else %}{{ _("Syncs SuperOffice with 3CX") }}{% endif %}{% endif %}">{{ _("Synchronize") }}</button>
-  </form>
-  <form method="post" action="/sync/run" class="inline">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input type="hidden" name="dry_run" value="1">
-    <button type="submit" {% if status.running %}disabled{% endif %}
-            title="{{ _("Reads all systems and logs what would be changed – without changing anything") }}">{{ _("Dry run (no changes)") }}</button>
-  </form>
-  {% if source_mode != "file" %}
-  <form method="post" action="/sync/run" class="inline">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input type="hidden" name="full" value="1">
-    <button type="submit" {% if status.running %}disabled{% endif %}
-            title="{{ _("Reloads all records from SuperOffice instead of only the changes") }}">{{ _("Full sync") }}</button>
-  </form>
-  {% endif %}
-</section>
-
-<section class="card">
-  <h2>{{ _("Recent syncs") }}</h2>
+<section class="card flush">
+  <div class="group-head"><h2>{{ _("Recent syncs") }}</h2></div>
   {% if runs %}
   <div class="table-wrap">
   <table>
@@ -119,7 +142,7 @@
   </table>
   </div>
   {% else %}
-  <p class="muted">{{ _("No sync performed yet.") }}</p>
+  <div class="empty-state">{{ _("No sync performed yet.") }}</div>
   {% endif %}
 </section>
 {% endblock %}

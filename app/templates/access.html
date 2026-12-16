@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ _("Access") }} – SuperOffice → 3CX{% endblock %}
+{% block pagetitle %}{{ _("Settings") }} / {{ _("Access") }}{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>{{ _("Access") }}</h1>
@@ -59,13 +60,14 @@
         {% endfor %}
       </tbody>
     </table>
-    <div class="actions">
+    <div class="actions" style="margin-top:10px">
       <button type="button" data-acc-add>+ {{ _("Entry") }}</button>
       <button type="button" data-acc-add="{{ my_ip }}" data-note="{{ _("my address") }}">+ {{ _("My address ({ip})", ip=my_ip) }}</button>
     </div>
     <p class="muted small">{{ _("When saving, the app checks that your current address is still allowed – so you cannot lock yourself out via the web interface. Empty list or switch turned off = no restriction. The health check <code>/healthz</code> is always reachable.")|safe }}</p>
   </section>
-  <div class="actions">
+  <div class="actions sticky">
+    <span class="dirty-note">{{ _("No unsaved changes") }}</span>
     <a class="button" href="/access">{{ _("Cancel") }}</a>
     <button type="submit" class="primary">{{ _("Save") }}</button>
   </div>

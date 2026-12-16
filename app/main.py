@@ -165,8 +165,10 @@ templates.env.filters["dt"] = fmt_dt
 # Versionskennung für CSS/JS-URLs: App-Version plus Änderungszeit von app/static, damit Browser nach einem
 # Update (oder einer lokalen Änderung) nicht die alte Datei aus dem Cache verwenden
 ASSET_V = f"{__version__}-" + format(int(max(p.stat().st_mtime for p in (BASE / "static").iterdir())), "x")
+# Darstellung (wie MailRouter): automatisch (System) → hell → dunkel, gespeichert im Cookie "theme"
+THEMES = {"auto": "automatic", "light": "light", "dark": "dark"}
 templates.env.globals.update(
-    duration=duration, STATUS_LABELS=STATUS_LABELS, TRIGGER_LABELS=TRIGGER_LABELS, asset_v=ASSET_V,
+    duration=duration, STATUS_LABELS=STATUS_LABELS, TRIGGER_LABELS=TRIGGER_LABELS, asset_v=ASSET_V, THEMES=THEMES,
     version=__version__, _=t, lang=i18n.language, LANGUAGES=i18n.LANGUAGES, js_texts=i18n.js_catalog,
 )
 
@@ -174,7 +176,20 @@ templates.env.globals.update(
 def render(request: Request, name: str, **ctx: Any) -> HTMLResponse:
     ctx.setdefault("user", request.session.get("user"))
     ctx.setdefault("csrf", request.session.get("csrf", ""))
+    theme = request.cookies.get("theme", "auto")
+    ctx.setdefault("theme", theme if theme in THEMES else "auto")
+    if ctx["user"]:
+        ctx.setdefault("svc", service_pill())
     return templates.TemplateResponse(request, name, ctx)
+
+
+def service_pill() -> dict[str, str]:
+    """Zustand des Zeitplans für die Kopfleiste."""
+    if scheduler.running:
+        return {"cls": "run", "text": t("Syncing …")}
+    if load_config()["sync"].get("enabled"):
+        return {"cls": "ok", "text": t("Active")}
+    return {"cls": "muted", "text": t("Schedule off")}
 
 
 # --- Authentifizierung --------------------------------------------------------------
@@ -250,6 +265,22 @@ async def login(request: Request):
     request.session.clear()
     request.session.update(user=settings.admin_username, csrf=secrets.token_urlsafe(32))
     return RedirectResponse("/", status_code=303)
+
+
+@app.post("/theme")
+async def set_theme(request: Request):
+    """Darstellung umschalten (automatisch / hell / dunkel) – gilt für diesen Browser."""
+    require_user(request)
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    theme = str(form.get("theme", "auto"))
+    target = str(form.get("next", "/"))
+    if not target.startswith("/") or target.startswith("//"):
+        target = "/"
+    resp = RedirectResponse(target, status_code=303)
+    resp.set_cookie("theme", theme if theme in THEMES else "auto", max_age=365 * 24 * 3600,
+                    httponly=True, samesite="lax", secure=request.url.scheme == "https")
+    return resp
 
 
 @app.post("/logout")

@@ -3,6 +3,18 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.10.0 – 2026-12-16
+- Neue Weboberfläche im Stil von MailRouter: Seitenmenü links mit Icons (Übersicht, Einstellungen →
+  Konfiguration / Zugriff), schmale Kopfleiste mit Seitentitel, Status-Anzeige des Zeitplans,
+  Darstellungs-Umschalter (automatisch → hell → dunkel, pro Browser gespeichert) und Benutzermenü mit Abmelden.
+  Auf schmalen Bildschirmen klappt das Menü über ☰ aus.
+- Übersicht: Statuszeile (Zustand, nächster Lauf, Intervall, Quelle/Ziel) und Kacheln mit den Zahlen des
+  letzten Laufs; „Testlauf“ und „Vollabgleich“ im ⋯-Menü neben „Synchronisieren“.
+- Konfiguration: Reiter als Menü links mit Icons (auf schmalen Bildschirmen oben); die Speicherleiste
+  zeigt ungespeicherte Änderungen an und warnt beim Verlassen der Seite.
+- Lauf-Details mit Kacheln; Warnungen und Fehler im Protokoll farbig. Erfolgsmeldungen erscheinen kurz unten rechts.
+- Neue Anmeldeseite, überarbeitetes Farbschema (hell und dunkel).
+
 ## 1.9.3 – 2026-12-08
 - README: Hinweis ganz oben – privates Hobbyprojekt, Nutzung auf eigenes Risiko, kein Support; echte
   Sicherheitslücken bitte vertraulich über *Security → Report a vulnerability* melden.

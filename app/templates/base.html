@@ -1,38 +1,71 @@
 <!doctype html>
-<html lang="{{ lang() }}">
+<html lang="{{ lang() }}" data-theme="{{ theme }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}SuperOffice → 3CX{% endblock %}</title>
   <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232563eb'/><path d='M8 13h14l-4-4M24 19H10l4 4' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 </head>
-<body>
-  <header class="topbar">
-    <div class="brand"><span class="logo">⇄</span> SuperOffice → 3CX Sync</div>
-    {% if user %}
-    <nav>
-      <a href="/" class="{% if request.url.path == '/' %}active{% endif %}">{{ _("Status") }}</a>
-      <a href="/config"class="{% if request.url.path.startswith('/config') %}active{% endif %}">{{ _("Configuration") }}</a>
-      <a href="/access" class="{% if request.url.path.startswith('/access') %}active{% endif %}">{{ _("Access") }}</a>
-      <form method="post" action="/logout" class="inline">
-        <button type="submit" class="link">{{ _("Sign out ({user})", user=user) }}</button>
+<body class="{{ 'with-sidebar' if user }}">
+{% import "_icons.html" as icons %}
+{% set path = request.url.path %}
+<div class="{{ 'shell' if user }}">
+{% if user %}
+<aside class="sidebar" id="sidebar" aria-label="{{ _("Main menu") }}">
+  <a class="brand" href="/"><span class="logo">{{ icons.icon('sync', 18) }}</span>
+    <span class="brand-text"><strong>SuperOffice → 3CX</strong><small>Sync {{ version }}</small></span></a>
+  <nav>
+    <a href="/" class="nav-item {{ 'active' if path == '/' or path.startswith('/runs') }}">{{ icons.icon('dashboard') }}{{ _("Overview") }}</a>
+    <div class="nav-section">{{ _("Settings") }}</div>
+    <a href="/config" class="nav-item {{ 'active' if path.startswith('/config') }}">{{ icons.icon('settings') }}{{ _("Configuration") }}</a>
+    <a href="/access" class="nav-item {{ 'active' if path.startswith('/access') }}">{{ icons.icon('access') }}{{ _("Access") }}</a>
+  </nav>
+  <div class="sidebar-foot">3CX-SuperOffice-Sync {{ version }}</div>
+</aside>
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+{% endif %}
+<div class="{{ 'shell-main' if user }}">
+{% if user %}
+<header class="topbar">
+  <button type="button" class="icon-btn nav-toggle" id="nav-toggle" aria-label="{{ _("Open the menu") }}" aria-controls="sidebar" aria-expanded="false">{{ icons.icon('menu') }}</button>
+  <div class="topbar-title">{% block pagetitle %}{% endblock %}</div>
+  {% if svc %}
+  <a class="svc-pill {{ svc.cls }}" href="/" title="{{ _("Scheduled sync – open the overview") }}"><span class="dot"></span><span id="svc-text">{{ svc.text }}</span></a>
+  {% endif %}
+  {% set next_theme = {'auto': 'light', 'light': 'dark', 'dark': 'auto'}[theme] %}
+  <form method="post" action="/theme" id="theme-form" class="theme-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="theme" value="{{ next_theme }}">
+    <input type="hidden" name="next" value="{{ path }}">
+    <button class="icon-btn theme-btn" title="{{ _("Appearance: {mode} – click to switch (automatic → light → dark)", mode={"auto": _("automatic"), "light": _("light"), "dark": _("dark")}[theme]) }}" aria-label="{{ _("Switch appearance") }}">
+      <span class="t-auto">{{ icons.icon('auto') }}</span><span class="t-light">{{ icons.icon('sun') }}</span><span class="t-dark">{{ icons.icon('moon') }}</span></button>
+  </form>
+  <details class="menu-more user-menu">
+    <summary class="user-btn"><span class="avatar" aria-hidden="true">{{ (user or '?')[:1]|upper }}</span><span class="user-name">{{ user }}</span>{{ icons.icon('chevron', 14) }}</summary>
+    <div class="menu-pop right">
+      <form method="post" action="/logout">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button type="submit" class="menu-item">{{ _("Sign out") }}</button>
       </form>
-    </nav>
-    {% endif %}
-  </header>
-  <main>
-    {% if flash %}
-    <div class="flash flash-{{ flash[0] }}">{{ flash[1] }}</div>
-    {% endif %}
-    {% block content %}{% endblock %}
-  </main>
-  <footer class="footer muted">3CX-SuperOffice-Sync {{ version }}</footer>
-  <script>
-    window.CSRF = "{{ csrf }}";
-    window.I18N = {{ js_texts() | tojson }};
-    // Übersetzung für Skripte: tr(text, werte) – Texte in app/locales/<sprache>/*.json mit Schlüssel "js:" + text
-    window.tr = (s, v) => (window.I18N[s] || s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v) ? v[k] : m);
-  </script>
-  {% block scripts %}{% endblock %}
+    </div>
+  </details>
+</header>
+{% endif %}
+<main class="{% block mainclass %}container{% endblock %}">
+  {% if flash %}
+  <div class="flash {{ flash[0] }}" data-flash>{{ flash[1] }}</div>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+</div>
+</div>
+<script>
+  window.CSRF = "{{ csrf }}";
+  window.I18N = {{ js_texts() | tojson }};
+  // Übersetzung für Skripte: tr(text, werte) – Texte in app/locales/<sprache>/*.json mit Schlüssel "js:" + text
+  window.tr = (s, v) => (window.I18N[s] || s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v) ? v[k] : m);
+</script>
+<script src="/static/app.js?v={{ asset_v }}"></script>
+{% block scripts %}{% endblock %}
 </body>
 </html>

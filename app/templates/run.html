@@ -1,20 +1,27 @@
 {% extends "base.html" %}
 {% block title %}{{ _("Run #{id}", id=run.id) }} – SuperOffice → 3CX{% endblock %}
+{% block pagetitle %}{{ _("Overview") }} / {{ _("Run #{id}", id=run.id) }}{% endblock %}
 {% block content %}
-<p><a href="/">← {{ _("back to overview") }}</a></p>
-<section class="card">
+<a class="back" href="/">← {{ _("back to overview") }}</a>
+<div class="page-head">
   <h1>{{ _("Run #{id}", id=run.id) }}
-    <span class="badge {{ run.status }}">{{ _(STATUS_LABELS.get(run.status, run.status)) }}</span>
-  </h1>
+    <span class="badge {{ run.status }}">{{ _(STATUS_LABELS.get(run.status, run.status)) }}</span></h1>
+</div>
+<div class="grid cards">
+  <div class="card stat"><div class="label">{{ _("Records in source") }}</div><div class="value">{{ run.source_count }}</div>
+    <div class="sub">{{ _("Skipped") }} {{ run.skipped }}</div></div>
+  <div class="card stat"><div class="label">{{ _("New / Changed / Deleted") }}</div>
+    <div class="value">{{ run.created }} / {{ run.updated }} / {{ run.deleted }}</div>
+    <div class="sub">{{ _("Unchanged") }} {{ run.unchanged }}</div></div>
+  <div class="card stat"><div class="label">{{ _("Error") }}</div>
+    <div class="value {% if run.errors %}err-text{% endif %}">{{ run.errors }}</div>
+    <div class="sub">{% if run.finished_at %}{{ _("Duration") }} {{ duration(run) }}{% else %}{{ _("running …") }}{% endif %}</div></div>
+</div>
+<section class="card">
   <dl class="facts">
     <dt>{{ _("Start") }}</dt><dd>{{ run.started_at | dt }}</dd>
     <dt>{{ _("End") }}</dt><dd>{{ run.finished_at | dt }}</dd>
-    <dt>{{ _("Duration") }}</dt><dd>{% if run.finished_at %}{{ duration(run) }}{% else %}{{ _("running …") }}{% endif %}</dd>
     <dt>{{ _("Trigger") }}</dt><dd>{{ _(TRIGGER_LABELS.get(run.trigger, run.trigger)) }}</dd>
-    <dt>{{ _("Records in source") }}</dt><dd>{{ run.source_count }}</dd>
-    <dt>{{ _("New / Changed / Deleted") }}</dt><dd>{{ run.created }} / {{ run.updated }} / {{ run.deleted }}</dd>
-    <dt>{{ _("Unchanged / Skipped") }}</dt><dd>{{ run.unchanged }} / {{ run.skipped }}</dd>
-    <dt>{{ _("Error") }}</dt><dd class="{% if run.errors %}err{% endif %}">{{ run.errors }}</dd>
     <dt>{{ _("Message") }}</dt><dd>{{ _(run.message) if run.message else "–" }}</dd>
   </dl>
 </section>
