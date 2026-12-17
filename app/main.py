@@ -82,9 +82,12 @@ WEBHOOK_MAX_BYTES = 256 * 1024
 @app.middleware("http")
 async def access_list_guard(request: Request, call_next):
     """Nur Adressen aus data/access.txt dürfen das Webinterface benutzen – noch vor Login und CSRF."""
-    if request.url.path == "/healthz":  # Docker-Healthcheck im Container
+    # scope["path"] ist der Pfad, nach dem geroutet wird – request.url.path wird aus dem Host-Header
+    # zusammengesetzt und ließ sich damit fälschen (Starlette < 1.0.1, GHSA-86qp-5c8j-p5mr)
+    path = request.scope.get("path", "")
+    if path == "/healthz":  # Docker-Healthcheck im Container
         return await call_next(request)
-    if request.url.path == WEBHOOK_PATH and request.method == "POST":
+    if path == WEBHOOK_PATH and request.method == "POST":
         # Aufrufe kommen von SuperOffice-Servern (Adressen unbekannt); geschützt durch die HMAC-Signatur
         return await call_next(request)
     ip = _client_ip(request)
@@ -120,10 +123,26 @@ async def access_logger(request: Request, call_next):
         status = response.status_code
         return response
     finally:
-        path = request.url.path
+        path = request.scope.get("path", "")
         if path not in _QUIET_PATHS and not path.startswith("/static/"):
             _access_log.info('%s "%s %s" %d %d ms', _client_ip(request), request.method, path, status,
                              (time.perf_counter() - start) * 1000)
+
+
+SECURITY_HEADERS = {
+    "X-Frame-Options": "DENY",                      # nicht in fremde Seiten einbetten (Clickjacking)
+    "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'self'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",               # OAuth-Codes o. Ä. nicht an fremde Seiten weitergeben
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for k, v in SECURITY_HEADERS.items():
+        response.headers.setdefault(k, v)
+    return response
 
 
 # Muss als letztes hinzugefügt werden (= äußerste Schicht): setzt die echte Client-IP vor allen anderen Prüfungen
@@ -200,14 +219,38 @@ class NotAuthenticated(Exception):
 
 @app.exception_handler(NotAuthenticated)
 async def _not_auth(request: Request, _: NotAuthenticated):
-    if request.url.path.startswith("/api/"):
+    if request.scope.get("path", "").startswith("/api/"):
         return JSONResponse({"error": t("not signed in")}, status_code=401)
     return RedirectResponse("/login", status_code=303)
 
 
+_revoked: dict[str, float] | None = None  # abgemeldete Sitzungen: Kennung -> Ablaufzeit (in der DB gespeichert)
+
+
+def _revoked_sessions() -> dict[str, float]:
+    global _revoked
+    if _revoked is None:
+        try:
+            _revoked = {k: float(v) for k, v in json.loads(db.get_state("revoked_sessions") or "{}").items()}
+        except (ValueError, TypeError, AttributeError):
+            _revoked = {}
+    return _revoked
+
+
+def revoke_session(sid: str) -> None:
+    """Sitzung sperren – ein kopiertes Cookie gilt nach dem Abmelden nicht mehr."""
+    revoked = _revoked_sessions()
+    now = time.time()
+    for k in [k for k, exp in revoked.items() if exp < now]:
+        del revoked[k]
+    revoked[sid] = now + settings.session_hours * 3600 + 60
+    db.set_state(revoked_sessions=json.dumps(revoked))
+
+
 def require_user(request: Request) -> str:
     user = request.session.get("user")
-    if not user or user != settings.admin_username:
+    sid = request.session.get("sid")
+    if not user or user != settings.admin_username or not sid or sid in _revoked_sessions():
         raise NotAuthenticated()
     return user
 
@@ -263,7 +306,7 @@ async def login(request: Request):
         return render(request, "login.html", error=t("Incorrect username or password."))
     _failures.pop(ip, None)
     request.session.clear()
-    request.session.update(user=settings.admin_username, csrf=secrets.token_urlsafe(32))
+    request.session.update(user=settings.admin_username, csrf=secrets.token_urlsafe(32), sid=secrets.token_urlsafe(16))
     return RedirectResponse("/", status_code=303)
 
 
@@ -275,7 +318,7 @@ async def set_theme(request: Request):
     check_csrf(request, form.get("csrf"))
     theme = str(form.get("theme", "auto"))
     target = str(form.get("next", "/"))
-    if not target.startswith("/") or target.startswith("//"):
+    if not target.startswith("/") or target[1:2] in ("/", "\\") or any(c in target for c in "\\\r\n\t"):
         target = "/"
     resp = RedirectResponse(target, status_code=303)
     resp.set_cookie("theme", theme if theme in THEMES else "auto", max_age=365 * 24 * 3600,
@@ -285,6 +328,11 @@ async def set_theme(request: Request):
 
 @app.post("/logout")
 async def logout(request: Request):
+    if request.session.get("user"):
+        form = await request.form()
+        check_csrf(request, form.get("csrf"))  # sonst könnte eine fremde Seite abmelden
+        if request.session.get("sid"):
+            revoke_session(request.session["sid"])
     request.session.clear()
     return RedirectResponse("/login", status_code=303)
 
@@ -583,7 +631,11 @@ async def webhook_receive(request: Request):
     secret_ = cfg["webhook"].get("secret") or ""
     if not secret_:
         raise HTTPException(404)
-    if int(request.headers.get("content-length") or 0) > WEBHOOK_MAX_BYTES:
+    try:
+        length = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        raise HTTPException(400) from None
+    if length > WEBHOOK_MAX_BYTES:
         raise HTTPException(413)
     body = b""
     async for chunk in request.stream():

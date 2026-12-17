@@ -43,6 +43,11 @@ def parse_networks(value: str) -> list | None:
 class TrustedProxyMiddleware:
     def __init__(self, app, trusted: str | None = None, hops: int | None = None):
         self.app = app
+        if trusted is None and not os.environ.get("TRUSTED_PROXIES", "").strip():
+            from .i18n import t
+            log.warning(t("TRUSTED_PROXIES is not set – loopback and all Docker networks (%s) are trusted as proxies. If the port "
+                          "is published directly, a client may be able to fake its address. Please enter the "
+                          "address of your reverse proxy, or “none” if there is none."), DEFAULT_TRUSTED)
         trusted = os.environ.get("TRUSTED_PROXIES", DEFAULT_TRUSTED) if trusted is None else trusted
         self.networks = parse_networks(trusted)
         try:

@@ -3,6 +3,24 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.11.0 – 2026-12-17
+Sicherheitsprüfung und Behebungen:
+- **Zugriffsliste ließ sich umgehen:** Mit einem manipulierten Host-Header (z. B. `Host: server/healthz?`) wurde
+  ein Aufruf als Healthcheck bzw. Webhook erkannt und an der Zugriffsliste vorbeigelassen (Starlette-Lücke
+  GHSA-86qp-5c8j-p5mr). Die Prüfung verwendet jetzt den tatsächlichen Routing-Pfad.
+- FastAPI 0.115.6 → 0.168.2 mit Starlette 0.41.3 → 1.10.0 (u. a. DoS über den Range-Header bei Dateien,
+  ignorierte Formular-Limits). Starlette steht jetzt ausdrücklich in `requirements.txt`, damit Dependabot es prüft.
+- Abmelden sperrt die Sitzung auch auf dem Server – ein kopiertes Cookie gilt danach nicht mehr. Abmelden
+  erfordert das CSRF-Token. Bestehende Anmeldungen müssen sich nach dem Update einmal neu anmelden.
+- Sicherheits-Header für alle Antworten (`X-Frame-Options`, `Content-Security-Policy: frame-ancestors`,
+  `X-Content-Type-Options`, `Referrer-Policy`).
+- Darstellungs-Umschalter: Rücksprung nur noch auf eigene Seiten (`/\\host` wurde als fremde Adresse gedeutet).
+- Webhook: ungültiger `Content-Length`-Header ergibt 400 statt 500.
+- Excel-Import mit `defusedxml` (Schutz gegen präparierte XML-Inhalte).
+- `TRUSTED_PROXIES`: Warnung beim Start, wenn nicht gesetzt; README und `.env.example` erklären, warum nur der
+  eigene Proxy (oder `none`) eingetragen werden sollte.
+- Nach dem Update das Image neu bauen: `docker compose up -d --build`.
+
 ## 1.10.1 – 2026-12-16
 - Sicherheitsupdates der Abhängigkeiten (Dependabot): `python-multipart` 0.0.20 → 0.0.34
   (u. a. Denial of Service beim Auswerten von Formularen), `cryptography` 44.0.0 → 51.0.1

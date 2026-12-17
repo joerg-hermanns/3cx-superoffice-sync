@@ -85,5 +85,6 @@
   "TRUSTED_PROXIES: “%s” is neither an IP address nor a network – ignored": "TRUSTED_PROXIES: „%s“ ist keine IP-Adresse und kein Netz – ignoriert",
   "Secret cannot be decrypted (SECRET_KEY changed?)": "Secret kann nicht entschlüsselt werden (SECRET_KEY geändert?)",
   "3CX-SuperOffice-Sync {version} starting": "3CX-SuperOffice-Sync {version} startet",
-  "At least one field mapping is required for the selected data source": "Für die gewählte Datenquelle ist mindestens eine Feldzuordnung nötig"
+  "At least one field mapping is required for the selected data source": "Für die gewählte Datenquelle ist mindestens eine Feldzuordnung nötig",
+  "TRUSTED_PROXIES is not set – loopback and all Docker networks (%s) are trusted as proxies. If the port is published directly, a client may be able to fake its address. Please enter the address of your reverse proxy, or “none” if there is none.": "TRUSTED_PROXIES ist nicht gesetzt – Loopback und allen Docker-Netzen (%s) wird als Proxy vertraut. Ist der Port direkt freigegeben, kann ein Client unter Umständen seine Adresse fälschen. Bitte die Adresse des Reverse Proxys eintragen oder „none“, wenn es keinen gibt."
 }

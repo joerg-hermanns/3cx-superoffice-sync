@@ -143,7 +143,14 @@ Hinter einem Reverse Proxy wird die Adresse aus dessen `X-Forwarded-For`- (bzw. 
 aber nur, wenn die Anfrage tatsächlich von einem vertrauenswürdigen Proxy kommt. Von allen anderen werden diese Header
 verworfen, sonst könnte jeder seine Adresse fälschen. Standardmäßig vertraut werden Loopback und die Docker-Netze
 (`127.0.0.1/8, ::1, 172.16.0.0/12`), also ein Proxy auf dem Docker-Host oder in einem anderen Container.
-Läuft der Proxy woanders, dessen Adresse in der `.env` eintragen:
+**Wichtig:** Der Standard ist bequem, aber großzügig. Kommt ein Zugriff über Dockers eigene Port-Weiterleitung
+(z. B. per IPv6 auf den freigegebenen Port), sieht die App als Absender die Gateway-Adresse des Docker-Netzes –
+und die liegt im vertrauten Bereich. Ein solcher Client könnte dann per `X-Forwarded-For` eine beliebige Adresse
+vortäuschen und die Zugriffsliste umgehen. Deshalb `TRUSTED_PROXIES` gezielt setzen: nur die Adresse des eigenen
+Proxys, oder `none`, wenn es keinen gibt. Läuft der Zugriff nur über den Proxy, zusätzlich den Abschnitt `ports:`
+entfernen. Ist `TRUSTED_PROXIES` nicht gesetzt, schreibt die App beim Start eine Warnung ins Protokoll.
+
+Läuft der Proxy woanders bzw. als eigener Container, dessen Adresse in der `.env` eintragen:
 
 ```
 TRUSTED_PROXIES=192.168.10.5
