@@ -3,6 +3,13 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.11.1 – 2026-12-18
+- SuperOffice-Abruf hing bei mehr Datensätzen als die Seitengröße: Ignoriert SuperOffice `$skip`, kam bei jedem
+  Abruf dieselbe Seite zurück, und die Schleife lief bis zu 2000-mal weiter – ohne Fehlermeldung. Jetzt wird jede
+  Seite auf bereits geladene Datensätze geprüft; kommt nur Bekanntes zurück, bricht der Lauf sofort mit einer
+  klaren Meldung und einer Abhilfe ab (Seitengröße erhöhen oder Archiv-Abfrage verwenden).
+- Protokoll zeigt beim Blättern die Seitennummer („… Datensätze geladen (Seite 2)“).
+
 ## 1.11.0 – 2026-12-17
 Sicherheitsprüfung und Behebungen:
 - **Zugriffsliste ließ sich umgehen:** Mit einem manipulierten Host-Header (z. B. `Host: server/healthz?`) wurde

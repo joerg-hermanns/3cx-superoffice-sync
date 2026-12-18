@@ -372,15 +372,31 @@ class SuperOfficeClient:
             params["$filter"] = " and ".join(f"({x})" if len(filters) > 1 else x for x in filters)
 
         rows: list[dict[str, Any]] = []
+        seen: set[str] = set()  # Inhalt jeder Zeile – erkennt Seiten, die SuperOffice doppelt liefert
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-            for _ in range(MAX_PAGES):
+            for page_no in range(1, MAX_PAGES + 1):
                 data = await self._get(client, path, params)
                 page = data.get("value") if isinstance(data, dict) else data
                 if not isinstance(page, list):
                     raise SuperOfficeError(t("Response contains no 'value' list"))
-                rows.extend(page)
+                fresh = []
+                for row in page:
+                    sig = json.dumps(row, sort_keys=True, default=str)
+                    if sig not in seen:
+                        seen.add(sig)
+                        fresh.append(row)
+                if page and not fresh:
+                    # Ohne diese Prüfung lief die Schleife bis MAX_PAGES weiter und sammelte immer dieselben
+                    # Datensätze – der Lauf hing scheinbar ohne Fehlermeldung.
+                    raise SuperOfficeError(t(
+                        "SuperOffice returned the same {n} records again for page {page} ($skip={skip}) – this query "
+                        "ignores paging. Workaround: set the page size (SuperOffice data tab) to at least the "
+                        "number of records (max. {max}), or use an archive query instead of the selection.",
+                        n=len(page), page=page_no, skip=params["$skip"], max=PAGE_SIZE_MAX))
+                rows.extend(fresh)
                 if log:
-                    r = log(t("SuperOffice: {n} records loaded", n=len(rows)))
+                    r = log(t("SuperOffice: {n} records loaded", n=len(rows)) if page_no == 1 else
+                            t("SuperOffice: {n} records loaded (page {page})", n=len(rows), page=page_no))
                     if r is not None:
                         await r
                 if max_rows and len(rows) >= max_rows:
