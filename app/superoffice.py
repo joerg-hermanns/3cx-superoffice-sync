@@ -390,6 +390,15 @@ class SuperOfficeClient:
                     if sig not in seen:
                         seen.add(sig)
                         fresh.append(row)
+                if page and not fresh and mode == "selection":
+                    # SuperOffice liefert bei Selektionen schon auf der ersten Seite alle Mitglieder (z. B. 1007),
+                    # schickt aber trotzdem einen nextLink, der dieselben Datensätze erneut liefert -> fertig.
+                    if log:
+                        r = log(t("SuperOffice: the link to a further page returned only the {n} records already "
+                                  "loaded – all records loaded.", n=len(rows)))
+                        if r is not None:
+                            await r
+                    break
                 if page and not fresh:
                     # Ohne diese Prüfung lief die Schleife bis MAX_PAGES weiter und sammelte immer dieselben
                     # Datensätze – der Lauf hing scheinbar ohne Fehlermeldung.

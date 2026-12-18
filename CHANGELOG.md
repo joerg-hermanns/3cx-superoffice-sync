@@ -3,6 +3,12 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.11.3 – 2026-12-18
+- Selektion: SuperOffice liefert bereits auf der ersten Seite alle Mitglieder (im echten Lauf 1007), schickt aber
+  trotzdem einen `odata.nextLink`, der dieselben Datensätze erneut liefert. Das wurde als Fehler gewertet
+  („dieselben 1007 Datensätze erneut geliefert“). Jetzt ist der Abruf damit sauber beendet; das Protokoll
+  vermerkt es. Bei Archiv-Abfragen bleibt es ein Fehler.
+
 ## 1.11.2 – 2026-12-18
 - **Selektionen mit mehr als 1000 Mitgliedern** werden jetzt vollständig geladen. Der Endpunkt
   `Selection/{id}/Members` kennt laut SuperOffice-Doku weder `$top`/`$skip` noch `$orderby` – SuperOffice

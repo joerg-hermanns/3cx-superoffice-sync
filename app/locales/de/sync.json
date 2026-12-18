@@ -163,5 +163,6 @@
   "Company name truncated to {n} characters for 3CX: {count} companies": "Firmenname für 3CX auf {n} Zeichen gekürzt: {count} Firmen",
   "Truncated: {name}": "Gekürzt: {name}",
   "SuperOffice: {n} records loaded (page {page})": "SuperOffice: {n} Datensätze geladen (Seite {page})",
-  "SuperOffice returned the same {n} records again for page {page} – paging does not work for this query. Please send the run log to the developer.": "SuperOffice hat für Seite {page} dieselben {n} Datensätze erneut geliefert – das Blättern funktioniert bei dieser Abfrage nicht. Bitte das Protokoll des Laufs an den Entwickler schicken."
+  "SuperOffice returned the same {n} records again for page {page} – paging does not work for this query. Please send the run log to the developer.": "SuperOffice hat für Seite {page} dieselben {n} Datensätze erneut geliefert – das Blättern funktioniert bei dieser Abfrage nicht. Bitte das Protokoll des Laufs an den Entwickler schicken.",
+  "SuperOffice: the link to a further page returned only the {n} records already loaded – all records loaded.": "SuperOffice: Der Link auf eine weitere Seite lieferte nur die {n} bereits geladenen Datensätze – alle Datensätze geladen."
 }
