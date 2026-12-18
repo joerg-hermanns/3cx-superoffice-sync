@@ -3,6 +3,14 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.11.2 – 2026-12-18
+- **Selektionen mit mehr als 1000 Mitgliedern** werden jetzt vollständig geladen. Der Endpunkt
+  `Selection/{id}/Members` kennt laut SuperOffice-Doku weder `$top`/`$skip` noch `$orderby` – SuperOffice
+  ignorierte `$skip` und lieferte immer dieselbe Seite. Geblättert wird jetzt über den `odata.nextLink`, den
+  SuperOffice in jeder Antwort mitschickt. Archiv-Abfragen blättern weiter mit `$top`/`$skip`.
+- Die Seitengröße wird im Reiter „SuperOffice-Daten“ nur noch bei Archiv-Abfragen angezeigt.
+- Untergrenze der Seitengröße von 1000 auf 250 gesenkt (250–5000, Standard bleibt 1000).
+
 ## 1.11.1 – 2026-12-18
 - SuperOffice-Abruf hing bei mehr Datensätzen als die Seitengröße: Ignoriert SuperOffice `$skip`, kam bei jedem
   Abruf dieselbe Seite zurück, und die Schleife lief bis zu 2000-mal weiter – ohne Fehlermeldung. Jetzt wird jede

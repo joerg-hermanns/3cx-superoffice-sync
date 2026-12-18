@@ -199,7 +199,7 @@ Mit **„SuperOffice testen“** sehen Sie die tatsächlich gelieferten Spalten 
 ### Abruf nach den Empfehlungen von SuperOffice
 
 - **Sortiert und seitenweise:** Jeder Abruf ist nach der Schlüsselspalte sortiert (`$orderby=personId`) und wird
-  mit `$top`/`$skip` in Seiten zu mindestens 1000 Datensätzen geladen (*Seitengröße*, 1000–5000).
+  mit `$top`/`$skip` in Seiten geladen (*Seitengröße*, 250–5000, Standard 1000).
 - **Nur Änderungen laden (Änderungsabruf, Standard: an):** Die App speichert den zuletzt geladenen Stand in `data/`.
   Danach werden nur noch
   1. die Schlüssel aller Mitglieder (eine Spalte, für Zu- und Abgänge) und

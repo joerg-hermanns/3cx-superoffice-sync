@@ -162,6 +162,6 @@
   "{key}: neither name nor company – skipped (empty in the source: {columns})": "{key}: weder Name noch Firma – übersprungen (leer in der Quelle: {columns})",
   "Company name truncated to {n} characters for 3CX: {count} companies": "Firmenname für 3CX auf {n} Zeichen gekürzt: {count} Firmen",
   "Truncated: {name}": "Gekürzt: {name}",
-  "SuperOffice returned the same {n} records again for page {page} ($skip={skip}) – this query ignores paging. Workaround: set the page size (SuperOffice data tab) to at least the number of records (max. {max}), or use an archive query instead of the selection.": "SuperOffice hat für Seite {page} ($skip={skip}) dieselben {n} Datensätze erneut geliefert – diese Abfrage ignoriert das Blättern. Abhilfe: die Seitengröße (Reiter „SuperOffice-Daten“) mindestens auf die Anzahl der Datensätze setzen (max. {max}) oder statt der Selektion eine Archiv-Abfrage verwenden.",
-  "SuperOffice: {n} records loaded (page {page})": "SuperOffice: {n} Datensätze geladen (Seite {page})"
+  "SuperOffice: {n} records loaded (page {page})": "SuperOffice: {n} Datensätze geladen (Seite {page})",
+  "SuperOffice returned the same {n} records again for page {page} – paging does not work for this query. Please send the run log to the developer.": "SuperOffice hat für Seite {page} dieselben {n} Datensätze erneut geliefert – das Blättern funktioniert bei dieser Abfrage nicht. Bitte das Protokoll des Laufs an den Entwickler schicken."
 }

@@ -268,5 +268,6 @@
   "light": "hell",
   "dark": "dunkel",
   "Sign out": "Abmelden",
-  "More actions": "Weitere Aktionen"
+  "More actions": "Weitere Aktionen",
+  "Selections are paged by SuperOffice itself (odata.nextLink).": "Selektionen blättert SuperOffice selbst (odata.nextLink)."
 }

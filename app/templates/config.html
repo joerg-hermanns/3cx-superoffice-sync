@@ -226,9 +226,10 @@
       <label data-query="archive">{{ _("OData filter ($filter)") }}
         <input type="text" name="superoffice_archive_filter" value="{{ cfg.superoffice.archive_filter }}" placeholder="{{ _("e.g. personContact/category eq 'Customer'") }}">
       </label>
-      <label>{{ _("Page size (records per request)") }}
-        <input type="number" name="superoffice_page_size" min="1000" max="5000" step="100" value="{{ [cfg.superoffice.page_size or 1000, 1000] | max }}">
-        <small>{{ _("Fetched page by page with <code>$top</code>/<code>$skip</code>, sorted by the key column. SuperOffice recommends at least 1000.")|safe }}</small>
+      <label data-query="archive">{{ _("Page size (records per request)") }}
+        <input type="number" name="superoffice_page_size" min="250" max="5000" step="50" value="{{ [cfg.superoffice.page_size or 1000, 250] | max }}">
+        <small>{{ _("Fetched page by page with <code>$top</code>/<code>$skip</code>, sorted by the key column. SuperOffice recommends at least 1000.")|safe }}
+          {{ _("Selections are paged by SuperOffice itself (odata.nextLink).") }}</small>
       </label>
       <label>{{ _("Key column (unique ID)") }}
         <input type="text" name="superoffice_key_column" value="{{ cfg.superoffice.key_column }}">

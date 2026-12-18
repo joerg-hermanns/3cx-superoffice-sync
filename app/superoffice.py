@@ -25,7 +25,7 @@ CLAIM_CTX = "http://schemes.superoffice.net/identity/ctx"
 CLAIM_SYSTEM_TOKEN = "http://schemes.superoffice.net/identity/system_token"
 TIMEOUT = httpx.Timeout(60.0, connect=15.0)
 MAX_PAGES = 2000
-PAGE_SIZE_DEFAULT, PAGE_SIZE_MIN, PAGE_SIZE_MAX = 1000, 1000, 5000
+PAGE_SIZE_DEFAULT, PAGE_SIZE_MIN, PAGE_SIZE_MAX = 1000, 250, 5000
 # Für das Telefonbuch relevante Ereignisse. Für Änderungen an Selektionen selbst (Mitglied
 # hinzugefügt/entfernt) bietet SuperOffice keine Webhook-Ereignisse – dafür bleibt der Zeitplan nötig.
 WEBHOOK_EVENTS = ["person.created", "person.changed", "person.deleted",
@@ -41,7 +41,7 @@ def webhook_signature(secret: str, body: bytes) -> str:
 
 
 def clamp_page_size(value: Any) -> int:
-    """SuperOffice empfiehlt mindestens 1000 Datensätze pro Seite."""
+    """Seitengröße auf 250–5000 begrenzen (SuperOffice empfiehlt große Seiten, Standard 1000)."""
     try:
         n = int(value)
     except (TypeError, ValueError):
@@ -333,7 +333,7 @@ class SuperOfficeClient:
         """Liest alle Zeilen der Selektion bzw. Archiv-Abfrage.
 
         Nach Empfehlung von SuperOffice: sortiert nach dem Primärschlüssel ($orderby) und
-        seitenweise mit $top/$skip (mind. 1000 Datensätze je Seite).
+        seitenweise mit $top/$skip (250–5000 Datensätze je Seite, Standard 1000).
         columns: abweichende Spaltenliste (z. B. nur Schlüssel + Änderungsdatum);
         extra_filter: zusätzliche $filter-Bedingung (z. B. nur geänderte Datensätze)."""
         cfg = self.cfg
@@ -364,18 +364,23 @@ class SuperOfficeClient:
         if extra_filter:
             filters.append(extra_filter)
 
-        params: dict[str, Any] = {"$select": ",".join(cols), "$orderby": key_col,
-                                  "$top": page_size, "$skip": 0}
         if mode == "selection":
-            params["$mode"] = "SLIM"
+            # Selection/{id}/Members kennt laut Doku weder $top/$skip noch $orderby – SuperOffice ignorierte $skip
+            # und lieferte immer wieder dieselbe Seite. Geblättert wird dort über odata.nextLink in der Antwort.
+            params: dict[str, Any] = {"$select": ",".join(cols), "$mode": "SLIM"}
+            if max_rows:
+                params["$top"] = max_rows  # nur für die Vorschau („Datenquelle testen“)
+        else:
+            params = {"$select": ",".join(cols), "$orderby": key_col, "$top": page_size, "$skip": 0}
         if filters:
             params["$filter"] = " and ".join(f"({x})" if len(filters) > 1 else x for x in filters)
 
         rows: list[dict[str, Any]] = []
         seen: set[str] = set()  # Inhalt jeder Zeile – erkennt Seiten, die SuperOffice doppelt liefert
+        url, query = path, params
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
             for page_no in range(1, MAX_PAGES + 1):
-                data = await self._get(client, path, params)
+                data = await self._get(client, url, query)
                 page = data.get("value") if isinstance(data, dict) else data
                 if not isinstance(page, list):
                     raise SuperOfficeError(t("Response contains no 'value' list"))
@@ -389,10 +394,8 @@ class SuperOfficeClient:
                     # Ohne diese Prüfung lief die Schleife bis MAX_PAGES weiter und sammelte immer dieselben
                     # Datensätze – der Lauf hing scheinbar ohne Fehlermeldung.
                     raise SuperOfficeError(t(
-                        "SuperOffice returned the same {n} records again for page {page} ($skip={skip}) – this query "
-                        "ignores paging. Workaround: set the page size (SuperOffice data tab) to at least the "
-                        "number of records (max. {max}), or use an archive query instead of the selection.",
-                        n=len(page), page=page_no, skip=params["$skip"], max=PAGE_SIZE_MAX))
+                        "SuperOffice returned the same {n} records again for page {page} – paging does not work "
+                        "for this query. Please send the run log to the developer.", n=len(page), page=page_no))
                 rows.extend(fresh)
                 if log:
                     r = log(t("SuperOffice: {n} records loaded", n=len(rows)) if page_no == 1 else
@@ -402,7 +405,13 @@ class SuperOfficeClient:
                 if max_rows and len(rows) >= max_rows:
                     return rows[:max_rows]
                 next_link = isinstance(data, dict) and (data.get("odata.nextLink") or data.get("@odata.nextLink"))
-                # Weiterblättern, solange volle Seiten kommen. Liefert der Server weniger als $top,
+                if mode == "selection":
+                    # Nächste Seite genau so abrufen, wie SuperOffice sie vorgibt (enthält alle Parameter)
+                    if not page or not next_link:
+                        break
+                    url, query = str(next_link), None
+                    continue
+                # Archiv: weiterblättern, solange volle Seiten kommen. Liefert der Server weniger als $top,
                 # aber einen nextLink (serverseitige Obergrenze), wird um die tatsächliche Anzahl weitergeschoben.
                 if not page or (len(page) < page_size and not next_link):
                     break
