@@ -47,9 +47,12 @@ class TrustedProxyMiddleware:
             from .i18n import t
             log.warning(t("TRUSTED_PROXIES is not set – loopback and all Docker networks (%s) are trusted as proxies. If the port "
                           "is published directly, a client may be able to fake its address. Please enter the "
-                          "address of your reverse proxy, or “none” if there is none."), DEFAULT_TRUSTED)
+                          "address of your reverse proxy, or “none” if there is none. The address of the proxy is "
+                          "logged with the first request that comes through it."), DEFAULT_TRUSTED)
+        self.explicit = trusted is not None or bool(os.environ.get("TRUSTED_PROXIES", "").strip())
         trusted = os.environ.get("TRUSTED_PROXIES", DEFAULT_TRUSTED) if trusted is None else trusted
         self.networks = parse_networks(trusted)
+        self._seen: set[tuple[str, bool]] = set()  # schon gemeldete Proxys (Adresse, vertraut) – je einmal ins Log
         try:
             env_hops = int(os.environ.get("PROXY_HOPS", "1"))
         except ValueError:
@@ -67,6 +70,23 @@ class TrustedProxyMiddleware:
             ip = ip.ipv4_mapped
         return any(ip in n for n in self.networks)
 
+    def _report(self, peer: str, trusted: bool, client: str) -> None:
+        """Einmal je Proxy-Adresse ins Log schreiben, über welchen Proxy Anfragen kommen –
+        damit sich TRUSTED_PROXIES leicht ausfüllen lässt."""
+        if (peer, trusted) in self._seen or len(self._seen) > 1000:
+            return
+        self._seen.add((peer, trusted))
+        from .i18n import t
+        if trusted:
+            log.info(t("Requests arrive via the proxy %s (client address from its X-Forwarded-For header: %s)."),
+                     peer, client)
+            if not self.explicit:
+                log.warning(t("TRUSTED_PROXIES is not set – recommended entry in .env: TRUSTED_PROXIES=%s"), peer)
+        else:
+            log.warning(t("Proxy header (X-Forwarded-For) from %s ignored – this address is not in TRUSTED_PROXIES, "
+                          "so the access list sees %s instead of the real client. If this is your reverse proxy, "
+                          "enter it in .env: TRUSTED_PROXIES=%s"), peer, peer, peer)
+
     async def __call__(self, scope, receive, send):
         if scope["type"] not in ("http", "websocket"):
             return await self.app(scope, receive, send)
@@ -75,6 +95,8 @@ class TrustedProxyMiddleware:
         headers = scope.get("headers", [])
         scope = dict(scope)
         if not self.trusted(peer):
+            if peer and any(k.lower() in (b"x-forwarded-for", b"x-real-ip") for k, _ in headers):
+                self._report(peer, False, "")
             scope["headers"] = [(k, v) for k, v in headers if k.lower() not in _PROXY_HEADERS]
             return await self.app(scope, receive, send)
 
@@ -84,6 +106,8 @@ class TrustedProxyMiddleware:
             parts = [p.strip() for p in xff.split(",") if p.strip()]
             if len(parts) >= self.hops:
                 scope["client"] = (parts[-self.hops], 0)
+                if peer:
+                    self._report(peer, True, parts[-self.hops])
         proto = h.get(b"x-forwarded-proto")
         if proto:
             scope["scheme"] = proto.split(",")[0].strip().lower()

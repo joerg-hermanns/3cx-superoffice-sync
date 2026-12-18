@@ -3,6 +3,11 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.11.4 – 2026-12-18
+- Protokoll meldet, über welchen Proxy Anfragen hereinkommen (einmal je Proxy-Adresse), und schlägt – solange
+  `TRUSTED_PROXIES` nicht gesetzt ist – den passenden Eintrag vor (`TRUSTED_PROXIES=172.18.0.5`). Schickt ein
+  nicht vertrauter Rechner `X-Forwarded-For`, wird das ebenfalls mit Eintragsvorschlag gemeldet.
+
 ## 1.11.3 – 2026-12-18
 - Selektion: SuperOffice liefert bereits auf der ersten Seite alle Mitglieder (im echten Lauf 1007), schickt aber
   trotzdem einen `odata.nextLink`, der dieselben Datensätze erneut liefert. Das wurde als Fehler gewertet

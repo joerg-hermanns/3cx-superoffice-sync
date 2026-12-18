@@ -150,6 +150,11 @@ vortäuschen und die Zugriffsliste umgehen. Deshalb `TRUSTED_PROXIES` gezielt se
 Proxys, oder `none`, wenn es keinen gibt. Läuft der Zugriff nur über den Proxy, zusätzlich den Abschnitt `ports:`
 entfernen. Ist `TRUSTED_PROXIES` nicht gesetzt, schreibt die App beim Start eine Warnung ins Protokoll.
 
+Welche Adresse einzutragen ist, steht im Protokoll: Bei der ersten Anfrage über einen Proxy meldet die App
+„Anfragen kommen über den Proxy 172.18.0.5 …“ und – solange `TRUSTED_PROXIES` fehlt – den passenden Eintrag
+(`TRUSTED_PROXIES=172.18.0.5`). Schickt ein nicht vertrauter Rechner `X-Forwarded-For`, steht dessen Adresse
+ebenfalls mit Eintragsvorschlag im Protokoll (`docker compose logs`).
+
 Läuft der Proxy woanders bzw. als eigener Container, dessen Adresse in der `.env` eintragen:
 
 ```
