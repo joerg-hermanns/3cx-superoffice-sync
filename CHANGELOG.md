@@ -3,6 +3,14 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.11.5 – 2026-12-18
+- `TRUSTED_PROXIES` akzeptiert jetzt auch Hostnamen, z. B. den Containernamen des Reverse Proxys
+  (`TRUSTED_PROXIES=nginx-proxy`). Der Name wird über Dockers internes DNS aufgelöst, jede Minute aktualisiert und –
+  wenn eine Anfrage von einer unbekannten Adresse kommt – nach spätestens 10 Sekunden erneut aufgelöst. Bekommt der
+  Proxy-Container nach einem Neustart eine andere IP, muss nichts angepasst werden. Ist der Name vorübergehend
+  nicht auflösbar, bleiben die zuletzt bekannten Adressen gültig.
+- Der Eintragsvorschlag im Protokoll nennt den Containernamen des Proxys statt seiner IP, sofern Docker ihn liefert.
+
 ## 1.11.4 – 2026-12-18
 - Protokoll meldet, über welchen Proxy Anfragen hereinkommen (einmal je Proxy-Adresse), und schlägt – solange
   `TRUSTED_PROXIES` nicht gesetzt ist – den passenden Eintrag vor (`TRUSTED_PROXIES=172.18.0.5`). Schickt ein

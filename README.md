@@ -152,10 +152,19 @@ entfernen. Ist `TRUSTED_PROXIES` nicht gesetzt, schreibt die App beim Start eine
 
 Welche Adresse einzutragen ist, steht im Protokoll: Bei der ersten Anfrage über einen Proxy meldet die App
 „Anfragen kommen über den Proxy 172.18.0.5 …“ und – solange `TRUSTED_PROXIES` fehlt – den passenden Eintrag
-(`TRUSTED_PROXIES=172.18.0.5`). Schickt ein nicht vertrauter Rechner `X-Forwarded-For`, steht dessen Adresse
+(`TRUSTED_PROXIES=nginx-proxy`, bzw. die IP, wenn Docker keinen Containernamen liefert). Schickt ein nicht vertrauter Rechner `X-Forwarded-For`, steht dessen Adresse
 ebenfalls mit Eintragsvorschlag im Protokoll (`docker compose logs`).
 
-Läuft der Proxy woanders bzw. als eigener Container, dessen Adresse in der `.env` eintragen:
+Läuft der Proxy als eigener Container im selben Docker-Netz, am besten dessen **Containernamen** eintragen. Container-IPs
+sind nicht fest – nach einem Neustart oder `docker compose up -d` kann der Proxy eine andere Adresse bekommen. Der Name
+wird über Dockers internes DNS aufgelöst, jede Minute aktualisiert und bei einer Anfrage von unbekannter Adresse nach
+spätestens 10 Sekunden neu aufgelöst:
+
+```
+TRUSTED_PROXIES=nginx-proxy
+```
+
+Läuft der Proxy woanders, dessen IP (oder Hostnamen) eintragen, mehrere Einträge kommagetrennt:
 
 ```
 TRUSTED_PROXIES=192.168.10.5
