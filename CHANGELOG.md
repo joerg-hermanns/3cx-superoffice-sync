@@ -3,6 +3,10 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.12.1 – 2026-12-19
+- PRTG: Die Sensor-Meldung zeigt nur noch den Status (0 = OK, 1 = Warnung, 2 = Fehler) statt eines langen Textes.
+  Der ausführliche Grund steht weiterhin in `/api/health?token=…` (Feld `text`).
+
 ## 1.12.0 – 2026-12-19
 - **Monitoring mit PRTG** (wie in mailrouter-office365): neuer Reiter *Konfiguration → Monitoring*. Nach *Token
   erzeugen* holt der PRTG-Sensor „HTTP Daten (erweitert)“ die Werte über `/api/prtg?token=…` ab (JSON, mit

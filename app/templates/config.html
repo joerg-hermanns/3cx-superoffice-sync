@@ -448,7 +448,7 @@
     <h2>{{ _("Monitoring (PRTG)") }}</h2>
     {% if cfg.monitoring.token %}<span class="badge success">{{ _("on") }}</span>{% else %}<span class="badge muted">{{ _("off") }}</span>{% endif %}
   </div>
-  <p class="muted small">{{ _("The app delivers its state and current figures in the PRTG format – channel <em>Health</em> (0 = OK, 1 = warning, 2 = error, with limits so the sensor turns yellow / red by itself), result and figures of the last sync, time since the last successful sync, runs and failed runs in 24 h, contacts in the target, errors logged, database size … The sensor message says what is wrong.")|safe }}</p>
+  <p class="muted small">{{ _("The app delivers its state and current figures in the PRTG format – channel <em>Health</em> (0 = OK, 1 = warning, 2 = error, with limits so the sensor turns yellow / red by itself), result and figures of the last sync, time since the last successful sync, runs and failed runs in 24 h, contacts in the target, errors logged, database size … The sensor message shows only the status (0 / 1 / 2); the reason is in <code>/api/health</code> (field <code>text</code>).")|safe }}</p>
 
   <h3>1 · {{ _("PRTG fetches the data") }} <span class="muted small">({{ _("sensor “HTTP Data Advanced”") }})</span></h3>
   {% if cfg.monitoring.token %}

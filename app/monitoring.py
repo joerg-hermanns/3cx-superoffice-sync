@@ -7,7 +7,7 @@
 Kanal „Health“: 0 = OK, 1 = Warnung, 2 = Fehler – mit Grenzwerten, damit der Sensor von selbst gelb / rot wird
 (PRTG übernimmt die Grenzwerte beim Anlegen eines Kanals). Die Kanalnamen sind bewusst englisch und fest:
 PRTG erkennt Kanäle am Namen, ein Sprachwechsel der App soll keine neuen Kanäle erzeugen. Die Sensor-Meldung
-(„text“) folgt der eingestellten Sprache.
+(„text“) ist nur der Status 0 / 1 / 2; der ausführliche Text (in der eingestellten Sprache) steht in /api/health.
 """
 from __future__ import annotations
 
@@ -284,7 +284,8 @@ def channels(m: Metrics) -> list[dict]:
 
 
 def prtg_json(m: Metrics) -> dict:
-    return {"prtg": {"result": channels(m), "text": m.text}}
+    # Sensor-Meldung nur der Status (0 / 1 / 2) – der ausführliche Text steht in /api/health
+    return {"prtg": {"result": channels(m), "text": str(m.health)}}
 
 
 _XML_TAGS = {"channel": "Channel", "value": "Value", "unit": "Unit", "customunit": "CustomUnit",
@@ -301,7 +302,7 @@ def prtg_xml(m: Metrics) -> str:
             tag = _XML_TAGS.get(k, k[:1].upper() + k[1:])
             parts.append(f"    <{tag}>{escape(str(v))}</{tag}>")
         parts.append("  </result>")
-    parts.append(f"  <text>{escape(m.text)}</text>")
+    parts.append(f"  <text>{m.health}</text>")
     parts.append("</prtg>")
     return "\n".join(parts)
 

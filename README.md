@@ -451,7 +451,8 @@ verschlüsselt gespeichert.
 
 **Fehler** (Health = 2): letzter Abgleich fehlgeschlagen, zu lange kein erfolgreicher Abgleich, ein Secret lässt sich
 nicht entschlüsseln. **Warnung** (Health = 1): letzter Abgleich mit Warnungen (z. B. Löschsperre), fehlgeschlagene
-Abgleiche in den letzten 24 h, ein Abgleich läuft länger als 60 Minuten. Die Sensor-Meldung nennt den Grund.
+Abgleiche in den letzten 24 h, ein Abgleich läuft länger als 60 Minuten. Die Sensor-Meldung zeigt nur den Status
+(0 / 1 / 2); den Grund nennt `/api/health?token=…` im Feld `text`.
 Die Kanalnamen sind unabhängig von der Spracheinstellung englisch, weil PRTG Kanäle am Namen erkennt; die
 Grenzwerte übernimmt PRTG beim Anlegen der Kanäle. Für andere Werkzeuge gibt es `/api/health?token=…` – schlichtes
 JSON mit `status` ok / warning / error und allen Werten, HTTP 503 bei Fehler (z. B. Uptime Kuma). `/healthz` (ohne
