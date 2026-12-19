@@ -438,7 +438,7 @@ verschlüsselt gespeichert.
 | Kanal | Bedeutung |
 |---|---|
 | Health | 0 = OK, 1 = Warnung, 2 = Fehler (mit Grenzwerten – der Sensor wird von selbst gelb / rot) |
-| Automatic sync enabled, Sync running | Zeitplan an, gerade läuft ein Abgleich (1 = ja) |
+| Automatic sync enabled, Sync running | Zeitplan an, gerade läuft ein Abgleich (1 = ja, 0 = nein) |
 | Current run duration | Dauer des laufenden Abgleichs; Warnung ab 60 Minuten (hängt er?) |
 | Last run result | letzter echter Abgleich (ohne Testlauf / Bereinigen): 0 OK, 1 Warnung, 2 Fehler, -1 noch keiner |
 | Time since last successful sync | bei aktivem Zeitplan Fehler ab dem 3-fachen Intervall (mind. Intervall + 30 Min.) |

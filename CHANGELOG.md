@@ -3,6 +3,11 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.12.2 – 2026-12-19
+- PRTG: Die Kanäle *Health*, *Last run result*, *Automatic sync enabled* und *Sync running* zeigen nur noch die Zahl
+  (0 / 1 / 2 bzw. 0 / 1) – ohne den Einheitentext „0=OK 1=Warn 2=Err“ bzw. „1=yes“. PRTG übernimmt die Einheit nur
+  beim Anlegen eines Kanals: Bestehende Sensoren behalten den alten Text, bis der Sensor neu angelegt wird.
+
 ## 1.12.1 – 2026-12-19
 - PRTG: Die Sensor-Meldung zeigt nur noch den Status (0 = OK, 1 = Warnung, 2 = Fehler) statt eines langen Textes.
   Der ausführliche Grund steht weiterhin in `/api/health?token=…` (Feld `text`).

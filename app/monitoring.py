@@ -253,15 +253,16 @@ def channels(m: Metrics) -> list[dict]:
     if m.schedule_enabled:  # PRTG übernimmt Grenzwerte nur beim Anlegen des Kanals
         age = dict(limitmode=1, limitmaxerror=stale_limit(m.interval_minutes),
                    limiterrormsg="no successful sync for too long")
+    # Statuskanäle ohne Einheitentext – PRTG zeigt dort nur die Zahl (0 / 1 / 2 bzw. 0 / 1)
     return [
-        _ch("Health", m.health, "Custom", customunit="0=OK 1=Warn 2=Err", limitmode=1, limitmaxwarning=0,
+        _ch("Health", m.health, "Custom", limitmode=1, limitmaxwarning=0,
             limitmaxerror=1, limitwarningmsg="3CX-SuperOffice-Sync needs attention",
             limiterrormsg="3CX-SuperOffice-Sync has a problem"),
-        _ch("Automatic sync enabled", m.schedule_enabled, "Custom", customunit="1=yes"),
-        _ch("Sync running", m.running, "Custom", customunit="1=yes"),
+        _ch("Automatic sync enabled", m.schedule_enabled, "Custom"),
+        _ch("Sync running", m.running, "Custom"),
         _ch("Current run duration", m.running_seconds, "TimeSeconds", limitmode=1,
             limitmaxwarning=LONG_RUN_SECONDS, limitwarningmsg="sync is running unusually long"),
-        _ch("Last run result", m.last_result, "Custom", customunit="0=OK 1=Warn 2=Err", limitmode=1,
+        _ch("Last run result", m.last_result, "Custom", limitmode=1,
             limitmaxwarning=0, limitmaxerror=1),
         _ch("Time since last successful sync", m.last_success_age, "TimeSeconds", **age),
         _ch("Last run duration", m.last_duration, "TimeSeconds"),
