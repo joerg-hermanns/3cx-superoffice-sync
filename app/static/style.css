@@ -248,3 +248,10 @@ pre.log .l-warn { color: var(--warn); } pre.log .l-err { color: var(--err); font
 .login-foot { text-align: center; font-size: 12px; margin-top: 14px; }
 
 @media (max-width: 600px) { table.mapping td:first-child { width: 40%; } }
+
+/* Monitoring (Einstellungen) */
+.section-head { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.section-head h2 { margin-bottom: 0; }
+.inline-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 10px; }
+code.select-all { user-select: all; word-break: break-all; display: inline-block; padding: 6px 9px; }
+details > summary { cursor: pointer; }

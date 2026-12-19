@@ -125,6 +125,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # True = Standard-Kontaktordner der Mailbox (sprachunabhängig, egal ob „Kontakte“ oder „Contacts“)
         "use_default_folder": False,
     },
+    "monitoring": {
+        "token": "",  # Zugangsschlüssel für /api/prtg und /api/health (leer = abgeschaltet)
+    },
     "general": {
         "language": "de",  # Sprache der Oberfläche und der Protokolle: de | en (Texte in app/locales/<sprache>/*.json)
     },
@@ -143,6 +146,7 @@ SECRET_FIELDS: list[tuple[str, str]] = [
     ("superoffice", "refresh_token"),
     ("threecx", "client_secret"),
     ("exchange", "client_secret"),
+    ("monitoring", "token"),
 ]
 
 _lock = threading.Lock()

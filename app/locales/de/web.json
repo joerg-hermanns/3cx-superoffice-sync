@@ -92,5 +92,22 @@
   "TRUSTED_PROXIES is not set – loopback and all Docker networks (%s) are trusted as proxies. If the port is published directly, a client may be able to fake its address. Please enter the address or container name of your reverse proxy, or “none” if there is none. The address of the proxy is logged with the first request that comes through it.": "TRUSTED_PROXIES ist nicht gesetzt – Loopback und allen Docker-Netzen (%s) wird als Proxy vertraut. Ist der Port direkt freigegeben, kann ein Client unter Umständen seine Adresse fälschen. Bitte die Adresse oder den Containernamen des Reverse Proxys eintragen oder „none“, wenn es keinen gibt. Die Adresse des Proxys wird bei der ersten Anfrage, die über ihn kommt, ins Protokoll geschrieben.",
   "TRUSTED_PROXIES: %s cannot be resolved (%s)": "TRUSTED_PROXIES: %s lässt sich nicht auflösen (%s)",
   "TRUSTED_PROXIES: %s now resolves to %s (previously %s)": "TRUSTED_PROXIES: %s zeigt jetzt auf %s (bisher %s)",
-  "TRUSTED_PROXIES: %s resolves to %s": "TRUSTED_PROXIES: %s zeigt auf %s"
+  "TRUSTED_PROXIES: %s resolves to %s": "TRUSTED_PROXIES: %s zeigt auf %s",
+  "OK": "OK",
+  "3CX-SuperOffice-Sync: monitoring token missing or wrong": "3CX-SuperOffice-Sync: Monitoring-Token fehlt oder ist falsch",
+  "monitoring token missing or wrong": "Monitoring-Token fehlt oder ist falsch",
+  "Monitoring token removed – /api/prtg and /api/health are switched off.": "Monitoring-Token entfernt – /api/prtg und /api/health sind abgeschaltet.",
+  "Monitoring: token removed, endpoint switched off": "Monitoring: Token entfernt, Endpunkt abgeschaltet",
+  "New monitoring token created – please update the URL in PRTG.": "Neuer Monitoring-Token erzeugt – bitte die URL in PRTG anpassen.",
+  "Monitoring: new token created": "Monitoring: neuer Token erzeugt",
+  "no sync yet": "noch kein Abgleich",
+  "last sync {minutes} min ago: {source} records, {created} new, {updated} changed, {deleted} deleted": "letzter Abgleich vor {minutes} Min.: {source} Datensätze, {created} neu, {updated} geändert, {deleted} gelöscht",
+  "configuration cannot be read: {error}": "Konfiguration nicht lesbar: {error}",
+  "secret cannot be decrypted ({field})": "Secret kann nicht entschlüsselt werden ({field})",
+  "last sync failed: {message}": "letzter Abgleich fehlgeschlagen: {message}",
+  "no successful sync yet": "noch kein erfolgreicher Abgleich",
+  "no successful sync for {minutes} minutes": "seit {minutes} Minuten kein erfolgreicher Abgleich",
+  "sync has been running for {minutes} minutes": "Abgleich läuft seit {minutes} Minuten",
+  "last sync finished with warnings: {message}": "letzter Abgleich mit Warnungen: {message}",
+  "{n} sync(s) failed in the last 24 h": "{n} Abgleich(e) in den letzten 24 h fehlgeschlagen"
 }

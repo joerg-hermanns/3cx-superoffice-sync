@@ -48,6 +48,7 @@
   <a href="#superoffice">{{ icons.icon('key') }}{{ _("SuperOffice sign-in") }}</a>
   <a href="#exchange">{{ icons.icon('mail') }}Exchange</a>
   <a href="#protokoll">{{ icons.icon('logs') }}{{ _("Log") }}</a>
+  <a href="#monitoring">{{ icons.icon('dashboard') }}Monitoring</a>
 </nav>
 
 <section class="card" data-tab="dateiimport">
@@ -440,6 +441,39 @@
 <section class="card" id="testresult" data-tab="sync quelle dateiimport superoffice exchange protokoll" hidden>
   <h2>{{ _("Test result") }}</h2>
   <div id="testbody"></div>
+</section>
+
+<section class="card" id="monitoring-card" data-tab="monitoring">
+  <div class="section-head">
+    <h2>{{ _("Monitoring (PRTG)") }}</h2>
+    {% if cfg.monitoring.token %}<span class="badge success">{{ _("on") }}</span>{% else %}<span class="badge muted">{{ _("off") }}</span>{% endif %}
+  </div>
+  <p class="muted small">{{ _("The app delivers its state and current figures in the PRTG format – channel <em>Health</em> (0 = OK, 1 = warning, 2 = error, with limits so the sensor turns yellow / red by itself), result and figures of the last sync, time since the last successful sync, runs and failed runs in 24 h, contacts in the target, errors logged, database size … The sensor message says what is wrong.")|safe }}</p>
+
+  <h3>1 · {{ _("PRTG fetches the data") }} <span class="muted small">({{ _("sensor “HTTP Data Advanced”") }})</span></h3>
+  {% if cfg.monitoring.token %}
+    <div class="field-label">{{ _("URL for the sensor") }}</div>
+    <p><code class="select-all" id="prtg-url">{{ base_url }}/api/prtg?token={{ cfg.monitoring.token }}</code></p>
+    <p class="muted small">{{ _("Also: <code>&amp;format=xml</code> for XML, <code>/api/health?token=…</code> for plain JSON (HTTP 503 on error – e.g. for Uptime Kuma). The token can also be sent as header <code>X-Monitoring-Token</code>. Treat the URL like a password: anyone who knows it can read the figures (not change anything).")|safe }}
+      {% if access_active %}<br><strong>{{ _("The access list is on:") }}</strong> {{ _("add the address of the PRTG probe under <a href=\"/access\">Access</a>.")|safe }}{% endif %}</p>
+  {% else %}
+    <p class="small">{{ _("Switched off – create a token to switch it on.") }}</p>
+  {% endif %}
+  <form method="post" action="/monitoring" class="inline-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if cfg.monitoring.token %}
+    <button type="submit" name="op" value="token_off" class="danger-btn"
+            onclick="return confirm(tr('Switch the endpoint off? PRTG sensors using it will fail.'))">{{ _("Switch off") }}</button>
+    {% endif %}
+    <button type="submit" name="op" value="token" {% if cfg.monitoring.token %}onclick="return confirm(tr('Create a new token? The old URL stops working.'))"{% endif %}>
+      {{ _("New token") if cfg.monitoring.token else _("Create token") }}</button>
+  </form>
+  <p class="muted small">{{ _("In PRTG: add the sensor “HTTP Data Advanced” to the device, enter the URL above and choose an interval (e.g. 60 s or more – the figures are cached for 25 s). PRTG takes the channel limits over when it creates the channels; change them in PRTG afterwards if needed.") }}</p>
+  <details class="small">
+    <summary>{{ _("Channels ({n})", n=mon_channels|length) }}</summary>
+    <p class="muted">{{ mon_channels|join(" · ") }}</p>
+    <p class="muted">{{ _("The channel names stay English regardless of the language set, because PRTG identifies channels by name. “Time since …” is -1 when there is no such event yet.") }}</p>
+  </details>
 </section>
 
 <section class="card" id="wartung" data-tab="sync" data-target="api">

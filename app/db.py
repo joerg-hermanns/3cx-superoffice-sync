@@ -150,6 +150,41 @@ def last_finished_at(exclude_trigger: str = "dryrun") -> str | None:
         return row["finished_at"] if row else None
 
 
+def last_run(triggers: tuple[str, ...], statuses: tuple[str, ...] | None = None) -> dict[str, Any] | None:
+    """Letzter abgeschlossener Lauf mit einem der Auslöser (und ggf. einem der Status) – für das Monitoring."""
+    sql = (f"SELECT * FROM runs WHERE finished_at IS NOT NULL AND status != 'running' "
+           f"AND trigger IN ({','.join('?' * len(triggers))})")
+    args: list[Any] = list(triggers)
+    if statuses:
+        sql += f" AND status IN ({','.join('?' * len(statuses))})"
+        args += list(statuses)
+    with _lock:
+        row = _db().execute(sql + " ORDER BY id DESC LIMIT 1", args).fetchone()
+        return dict(row) if row else None
+
+
+def run_counts_since(since_iso: str, triggers: tuple[str, ...]) -> dict[str, int]:
+    """Anzahl abgeschlossener Läufe je Status seit einem Zeitpunkt (UTC, ISO)."""
+    with _lock:
+        rows = _db().execute(
+            f"SELECT status, COUNT(*) AS n FROM runs WHERE finished_at IS NOT NULL AND status != 'running' "
+            f"AND started_at >= ? AND trigger IN ({','.join('?' * len(triggers))}) GROUP BY status",
+            (since_iso, *triggers),
+        ).fetchall()
+        return {r["status"]: int(r["n"]) for r in rows}
+
+
+def size_bytes() -> int:
+    """Größe der Datenbank samt WAL-Datei."""
+    total = 0
+    for suffix in ("", "-wal"):
+        try:
+            total += (settings.data_dir / f"sync.db{suffix}").stat().st_size
+        except OSError:
+            pass
+    return total
+
+
 # --- Zuordnungen --------------------------------------------------------------
 
 def get_mappings() -> dict[str, dict[str, str]]:
@@ -221,6 +256,11 @@ def replace_source_rows(rows: dict[str, dict[str, Any]], **state: str) -> None:
 def get_export_hashes() -> dict[str, str]:
     with _lock:
         return {r["so_key"]: r["hash"] for r in _db().execute("SELECT so_key, hash FROM export_contacts")}
+
+
+def count_export_hashes() -> int:
+    with _lock:
+        return int(_db().execute("SELECT COUNT(*) FROM export_contacts").fetchone()[0])
 
 
 def replace_export_hashes(hashes: dict[str, str]) -> None:

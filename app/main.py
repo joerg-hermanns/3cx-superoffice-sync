@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
@@ -25,6 +25,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from . import access as acc
 from . import db, i18n, logsetup
+from . import monitoring as mon
 from .i18n import t
 from .proxy import TrustedProxyMiddleware
 from .config import SECRET_FIELDS, active_mapping, load_config, preset, save_config
@@ -43,6 +44,7 @@ from .sync import MAPPING_FIELDS, build_contact, load_source
 from .threecx import ThreeCXClient, ThreeCXError
 
 logsetup.setup()
+mon.install_log_counter()
 log = logging.getLogger("app")
 
 settings.validate()
@@ -109,7 +111,8 @@ async def access_list_guard(request: Request, call_next):
 
 
 _access_log = logging.getLogger("http")
-_QUIET_PATHS = ("/healthz", "/api/status")  # Healthcheck und Status-Abfrage der Statusseite (alle 5 s)
+_QUIET_PATHS = ("/healthz", "/api/status")
+MONITORING_PATHS = ("/api/prtg", "/api/health")  # PRTG fragt jede Minute – nur Fehlversuche protokollieren  # Healthcheck und Status-Abfrage der Statusseite (alle 5 s)
 
 
 @app.middleware("http")
@@ -124,7 +127,8 @@ async def access_logger(request: Request, call_next):
         return response
     finally:
         path = request.scope.get("path", "")
-        if path not in _QUIET_PATHS and not path.startswith("/static/"):
+        quiet = path in _QUIET_PATHS or path.startswith("/static/") or (path in MONITORING_PATHS and status == 200)
+        if not quiet:
             _access_log.info('%s "%s %s" %d %d ms', _client_ip(request), request.method, path, status,
                              (time.perf_counter() - start) * 1000)
 
@@ -279,6 +283,63 @@ def _locked(ip: str) -> bool:
 @app.get("/healthz")
 async def healthz():
     return {"ok": True}
+
+
+# --- Monitoring (PRTG) ---------------------------------------------------------------
+
+_NO_STORE = {"Cache-Control": "no-store"}
+
+
+def _monitoring_token_ok(request: Request) -> bool:
+    """Zugangsschlüssel aus ?token=… oder dem Header X-Monitoring-Token; ohne gespeicherten Schlüssel ist aus."""
+    token = load_config()["monitoring"].get("token") or ""
+    given = request.query_params.get("token") or request.headers.get("X-Monitoring-Token") or ""
+    return bool(token) and hmac.compare_digest(given.encode(), token.encode())
+
+
+@app.get("/api/prtg")
+async def api_prtg(request: Request):
+    """PRTG-Sensor „HTTP Daten (erweitert)“: GET /api/prtg?token=… (JSON) oder …&format=xml."""
+    xml = request.query_params.get("format") == "xml"
+    if not await run_in_threadpool(_monitoring_token_ok, request):
+        text = t("3CX-SuperOffice-Sync: monitoring token missing or wrong")
+        if xml:
+            return Response(f'<?xml version="1.0" encoding="UTF-8"?>\n<prtg><error>1</error><text>{html.escape(text)}'
+                            f"</text></prtg>", status_code=403, media_type="application/xml", headers=_NO_STORE)
+        return JSONResponse(mon.prtg_error(text), status_code=403, headers=_NO_STORE)
+    m = await run_in_threadpool(mon.collect)
+    if xml:
+        return Response(mon.prtg_xml(m), media_type="application/xml", headers=_NO_STORE)
+    return JSONResponse(mon.prtg_json(m), headers=_NO_STORE)
+
+
+@app.get("/api/health")
+async def api_health(request: Request):
+    """Schlichtes JSON (status ok / warning / error + alle Werte); HTTP 503 bei Fehler – für einfache Monitore."""
+    if not await run_in_threadpool(_monitoring_token_ok, request):
+        return JSONResponse({"error": t("monitoring token missing or wrong")}, status_code=403, headers=_NO_STORE)
+    m = await run_in_threadpool(mon.collect)
+    return JSONResponse(mon.health_json(m), status_code=503 if m.health == mon.ERROR else 200, headers=_NO_STORE)
+
+
+@app.post("/monitoring")
+async def monitoring_settings(request: Request):
+    """Zugangsschlüssel für das Monitoring erzeugen oder entfernen."""
+    require_user(request)
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    cfg = load_config()
+    if form.get("op") == "token_off":
+        cfg["monitoring"]["token"] = ""
+        request.session["flash"] = ("ok", t("Monitoring token removed – /api/prtg and /api/health are switched off."))
+        log.info(t("Monitoring: token removed, endpoint switched off"))
+    else:
+        cfg["monitoring"]["token"] = mon.new_token()
+        request.session["flash"] = ("ok", t("New monitoring token created – please update the URL in PRTG."))
+        log.info(t("Monitoring: new token created"))
+    save_config(cfg)
+    mon.clear_cache()
+    return RedirectResponse("/config#monitoring", status_code=303)
 
 
 @app.get("/login", response_class=HTMLResponse)
@@ -444,6 +505,8 @@ async def _config_view(request: Request, cfg: dict[str, Any], **extra: Any) -> H
         webhook_target=_webhook_target(cfg), exchange_fields=EXCHANGE_FIELDS,
         webhook_last=db.get_state("last_webhook_at"), webhook_last_event=db.get_state("last_webhook_event"),
         full_last=db.get_state("last_full_at"), source_last=db.get_state("last_source_at"),
+        base_url=(cfg["webhook"].get("public_url") or str(request.base_url)).rstrip("/"),
+        access_active=access.active, mon_channels=[c["channel"] for c in mon.channels(mon.Metrics())],
         flash=extra.pop("flash", None) or request.session.pop("flash", None), **extra,
     )
 

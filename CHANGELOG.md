@@ -3,6 +3,17 @@
 Versionsschema: kleine Änderung → letzte Stelle, mittlere Änderung → mittlere Stelle, große Änderung → erste Stelle.
 Die Versionsnummer steht in `app/__init__.py` und wird mit jeder Änderung erhöht (mit Eintrag in dieser Datei).
 
+## 1.12.0 – 2026-12-19
+- **Monitoring mit PRTG** (wie in mailrouter-office365): neuer Reiter *Konfiguration → Monitoring*. Nach *Token
+  erzeugen* holt der PRTG-Sensor „HTTP Daten (erweitert)“ die Werte über `/api/prtg?token=…` ab (JSON, mit
+  `&format=xml` als XML). 22 Kanäle: *Health* (0 OK / 1 Warnung / 2 Fehler, mit Grenzwerten), Ergebnis, Dauer und
+  Zahlen des letzten Abgleichs, Zeit seit dem letzten erfolgreichen Abgleich, Dauer eines laufenden Abgleichs,
+  Abgleiche / Fehlschläge in 24 h, Kontakte im Ziel, letztes Webhook-Ereignis, Fehler / Warnungen im Protokoll,
+  Datenbankgröße. Die Sensor-Meldung nennt den Grund einer Warnung oder eines Fehlers.
+- Zusätzlich `/api/health?token=…` (schlichtes JSON, HTTP 503 bei Fehler) für andere Monitoring-Werkzeuge.
+- Token verschlüsselt gespeichert, abschaltbar; die Zugriffsliste gilt auch für den Endpunkt. Erfolgreiche Abfragen
+  erscheinen nicht im Zugriffsprotokoll.
+
 ## 1.11.5 – 2026-12-18
 - `TRUSTED_PROXIES` akzeptiert jetzt auch Hostnamen, z. B. den Containernamen des Reverse Proxys
   (`TRUSTED_PROXIES=nginx-proxy`). Der Name wird über Dockers internes DNS aufgelöst, jede Minute aktualisiert und –

@@ -29,5 +29,7 @@
   "js:Really delete all contacts created by the app in 3CX?": "Wirklich alle von der App angelegten Kontakte in 3CX löschen?",
   "js:Close": "Schließen",
   "js:Unsaved changes": "Ungespeicherte Änderungen",
-  "js:No unsaved changes": "Keine ungespeicherten Änderungen"
+  "js:No unsaved changes": "Keine ungespeicherten Änderungen",
+  "js:Switch the endpoint off? PRTG sensors using it will fail.": "Endpunkt abschalten? PRTG-Sensoren, die ihn nutzen, schlagen dann fehl.",
+  "js:Create a new token? The old URL stops working.": "Neuen Token erzeugen? Die bisherige URL funktioniert dann nicht mehr."
 }

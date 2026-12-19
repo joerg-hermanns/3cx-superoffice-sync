@@ -52,7 +52,7 @@ def setup(max_mb=DEFAULT_MAX_MB, files=DEFAULT_FILES) -> None:
     root = logging.getLogger()
     root.setLevel(logging.INFO)
     for h in list(root.handlers):
-        if h is not _file_handler:
+        if h is not _file_handler and not getattr(h, "keep_on_setup", False):  # z. B. Zähler fürs Monitoring
             root.removeHandler(h)
     stream = logging.StreamHandler(sys.stdout)
     stream.setFormatter(_formatter)

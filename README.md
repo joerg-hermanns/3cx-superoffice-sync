@@ -420,11 +420,42 @@ Bereits gespeicherte Lauf-Protokolle bleiben in der Sprache, in der sie entstand
     (`app.log`, `app.log.1` … `app.log.4`). Einstellbar unter *Konfiguration → Protokoll*, gilt sofort.
   - **Container-Ausgabe**: `docker compose logs -f`, ebenfalls rotierend (Standard 5 × 30 MB), einstellbar über
     `DOCKER_LOG_MAX_SIZE` / `DOCKER_LOG_MAX_FILES` in der `.env` (wirkt nach `docker compose up -d`).
-  - Zugriffe auf `/healthz`, `/api/status` und `/static/` werden nicht protokolliert; Query-Strings (z. B. OAuth-Codes)
-    ebenfalls nicht.
+  - Zugriffe auf `/healthz`, `/api/status` und `/static/` sowie erfolgreiche Monitoring-Abfragen werden nicht
+    protokolliert; Query-Strings (z. B. OAuth-Codes, Monitoring-Token) ebenfalls nicht.
 - Update: `git pull && docker compose build && docker compose up -d`
 - Version: steht unten auf jeder Seite und beim Start in der ersten Protokollzeile; die Änderungen je Version
   stehen in [`CHANGELOG.md`](CHANGELOG.md).
+
+### Monitoring mit PRTG
+
+Unter *Konfiguration → Monitoring*. Die App liefert ihren Zustand und aktuelle Kennzahlen im PRTG-Format.
+**PRTG holt die Daten ab** – Sensor **HTTP Daten (erweitert)** (*HTTP Data Advanced*): *Token erzeugen*, dann die
+angezeigte URL verwenden, `https://<app>/api/prtg?token=…` (`&format=xml` für XML; der Token kann auch als Header
+`X-Monitoring-Token` geschickt werden). Ist die Zugriffsliste aktiv, die Adresse der PRTG-Sonde unter *Zugriff*
+eintragen. Ohne Token ist der Endpunkt abgeschaltet; *Neuer Token* macht die alte URL ungültig. Der Token wird
+verschlüsselt gespeichert.
+
+| Kanal | Bedeutung |
+|---|---|
+| Health | 0 = OK, 1 = Warnung, 2 = Fehler (mit Grenzwerten – der Sensor wird von selbst gelb / rot) |
+| Automatic sync enabled, Sync running | Zeitplan an, gerade läuft ein Abgleich (1 = ja) |
+| Current run duration | Dauer des laufenden Abgleichs; Warnung ab 60 Minuten (hängt er?) |
+| Last run result | letzter echter Abgleich (ohne Testlauf / Bereinigen): 0 OK, 1 Warnung, 2 Fehler, -1 noch keiner |
+| Time since last successful sync | bei aktivem Zeitplan Fehler ab dem 3-fachen Intervall (mind. Intervall + 30 Min.) |
+| Last run duration, Last run: source records / new / changed / deleted / unchanged / skipped / errors | Zahlen des letzten Abgleichs |
+| Runs 24h, Failed runs 24h, Runs with warnings 24h | Abgleiche der letzten 24 Stunden |
+| Contacts in target | Kontakte in 3CX (Ziel API) bzw. Einträge der Importdatei (Ziel CSV) |
+| Time since last webhook event | Sekunden seit dem letzten SuperOffice-Ereignis, -1 = keins / kein Webhook |
+| Errors / Warnings logged 24h | Fehler und Warnungen im Protokoll (seit dem Start, höchstens 24 h) |
+| Database size | Größe der SQLite-Datenbank in MB |
+
+**Fehler** (Health = 2): letzter Abgleich fehlgeschlagen, zu lange kein erfolgreicher Abgleich, ein Secret lässt sich
+nicht entschlüsseln. **Warnung** (Health = 1): letzter Abgleich mit Warnungen (z. B. Löschsperre), fehlgeschlagene
+Abgleiche in den letzten 24 h, ein Abgleich läuft länger als 60 Minuten. Die Sensor-Meldung nennt den Grund.
+Die Kanalnamen sind unabhängig von der Spracheinstellung englisch, weil PRTG Kanäle am Namen erkennt; die
+Grenzwerte übernimmt PRTG beim Anlegen der Kanäle. Für andere Werkzeuge gibt es `/api/health?token=…` – schlichtes
+JSON mit `status` ok / warning / error und allen Werten, HTTP 503 bei Fehler (z. B. Uptime Kuma). `/healthz` (ohne
+Token, nur `ok`) bleibt für den Docker-Healthcheck.
 
 **Hinweis:** Wird die Schlüsselspalte geändert oder der Ordner `data` gelöscht, kennt die App ihre bereits
 angelegten 3CX-Kontakte nicht mehr. Diese müssen dann einmalig in 3CX entfernt werden, sonst entstehen Duplikate.
